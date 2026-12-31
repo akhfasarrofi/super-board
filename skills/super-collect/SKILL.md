@@ -1,6 +1,6 @@
 ---
 name: super-collect
-description: Find problems in one project, verify each, write one findings doc and hand it to the bundled Addy spec and planning skills; 1–5 tickets go to agent-skills:incremental-implementation, 6+ to the super-board Backlog (no agent-skills:spec-driven-development or agent-skills:planning-and-task-breakdown installed → files straight into Backlog). Source plug-ins - sentry (app errors), posthog (exceptions, rage/dead clicks, failure events, web vitals, tracking gaps), github (issues not on the board), prs (recurring problems in merged PRs and their review comments), architecture (refactor findings), plus any custom source added in onboard (an MCP server, HTTP API, CLI command or app). Each candidate is checked by one fresh verifier first. Dry-run by default. Use when the user says "super-collect", "/super-collect", "/super-collect sentry", "collect tickets", "triage errors onto the board", "what keeps breaking", or "find refactors".
+description: Find problems in one project, verify each, write one findings doc and hand it to the Addy spec and planning skills; 1–5 tickets go to agent-skills:incremental-implementation, 6+ to the super-board Backlog (no agent-skills:spec-driven-development or agent-skills:planning-and-task-breakdown installed → files straight into Backlog). Source plug-ins - sentry (app errors), posthog (exceptions, rage/dead clicks, failure events, web vitals, tracking gaps), github (issues not on the board), prs (recurring problems in merged PRs and their review comments), architecture (refactor findings), plus any custom source added in onboard (an MCP server, HTTP API, CLI command or app). Each candidate is checked by one fresh verifier first. Dry-run by default. Use when the user says "super-collect", "/super-collect", "/super-collect sentry", "collect tickets", "triage errors onto the board", "what keeps breaking", or "find refactors".
 ---
 
 # super-collect — find problems, hand them to the planning chain
@@ -161,7 +161,7 @@ After Verify, pick the route:
 python3 $S/collect_handoff.py route --root .     # {"route": "planning" | "backlog", "missing": [...], "reason": ...}
 ```
 
-It resolves the bundled Addy spec, planning, and implementation skills.
+It resolves the Addy spec, planning, and implementation skills.
 `route: backlog` (either of the first two
 missing) or `--direct` → skip to **Filing** below and print the `reason` line in the report.
 

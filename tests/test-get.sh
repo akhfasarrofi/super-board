@@ -23,6 +23,14 @@ mkdir -p "$WORK/bin"
 cat > "$WORK/bin/npx" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$NPX_LOG"
+[ "${4:-}" = addyosmani/agent-skills ] || exit 0
+[ "${ADDY_INSTALL_MODE:-}" != no-files ] || exit 0
+shift 5
+while [ "$1" != -a ]; do
+  mkdir -p ".claude/skills/$1"
+  printf 'upstream fixture\n' > ".claude/skills/$1/SKILL.md"
+  shift
+done
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/gh"
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/jq"
@@ -42,7 +50,12 @@ done
 [ -x "$T/.claude/bin/super-board-run.sh" ] || fail "dispatcher script not installed"
 [ -f "$T/.claude/workflows/super-board-wave.js" ] || fail "workflow not installed"
 [ -f "$T/.claude/settings.json" ] || fail "hooks were not merged into settings.json"
-[ -f "$T/.claude/skills/test-driven-development/LICENSE" ] || fail "bundled skill and notice missing"
+ADDY_SKILLS="api-and-interface-design code-review-and-quality debugging-and-error-recovery documentation-and-adrs git-workflow-and-versioning incremental-implementation planning-and-task-breakdown spec-driven-development test-driven-development"
+grep -Fxq -- "-y skills@latest add addyosmani/agent-skills --skill $ADDY_SKILLS -a claude-code codex opencode -y" "$NPX_LOG" \
+  || fail "get.sh should fetch the nine Addy skills from upstream"
+for skill in $ADDY_SKILLS; do
+  grep -qx 'upstream fixture' "$T/.claude/skills/$skill/SKILL.md" || fail "missing upstream skill $skill"
+done
 ! grep -q 'add mattpocock/skills' "$NPX_LOG" || fail "get.sh fetched Matt's plugin"
 grep -q 'add cloudflare/security-audit-skill --skill security-audit -a claude-code -y' "$NPX_LOG" \
   || fail "security-audit step not called (npx log: $(cat "$NPX_LOG"))"
@@ -62,21 +75,30 @@ bash "$GET" --no-hooks --no-helper-skills --target "$T" >/dev/null 2>&1 || fail 
 [ ! -e "$T/.claude/settings.json" ] || fail "--no-hooks still wrote settings.json"
 [ -f "$T/.claude/skills/super-board/SKILL.md" ] || fail "--no-hooks install skipped the skills"
 
-# 4 — helper skills already present (lock file lists them): npx is not called.
+# 4 — Addy files already present and security-audit in the lockfile: npx is not called.
 T="$WORK/t4"; mkdir -p "$T"; : > "$NPX_LOG"
-printf '{"skills":{"tdd":{"source":"mattpocock/skills"},"security-audit":{"source":"cloudflare/security-audit-skill"}}}\n' > "$T/skills-lock.json"
+mkdir -p "$T/.claude/skills"
+for skill in $ADDY_SKILLS; do
+  cp -R "$WORK/t1/.claude/skills/$skill" "$T/.claude/skills/"
+done
+printf '{"skills":{"security-audit":{"source":"cloudflare/security-audit-skill"}}}\n' > "$T/skills-lock.json"
 out=$(bash "$GET" --target "$T" 2>&1) || fail "install with helpers present failed"
 [ ! -s "$NPX_LOG" ] || fail "helper skills already present, but npx was called"
-echo "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "summary should say helper skills are already installed"
+echo "$out" | grep -q '^🧠 helper skills: already installed$' || fail "summary should say helper skills are already installed"
 echo "$out" | grep -q '^🔒 security-audit: already installed$' || fail "summary should say security-audit is already installed"
 
-# 4b — only Matt Pocock's skills in the lock file: security-audit alone is fetched.
+# 4b — a stale lockfile must not hide missing Addy files.
 T="$WORK/t4b"; mkdir -p "$T"; : > "$NPX_LOG"
-printf '{"skills":{"tdd":{"source":"mattpocock/skills"}}}\n' > "$T/skills-lock.json"
-out=$(bash "$GET" --target "$T" 2>&1) || fail "install with only mattpocock present failed"
-! grep -q 'mattpocock/skills' "$NPX_LOG" || fail "mattpocock/skills already present, but npx fetched it"
+printf '{"skills":{"test-driven-development":{"source":"addyosmani/agent-skills"}}}\n' > "$T/skills-lock.json"
+out=$(bash "$GET" --target "$T" 2>&1) || fail "install with stale lockfile failed"
+grep -q 'add addyosmani/agent-skills' "$NPX_LOG" || fail "stale lockfile prevented Addy install"
 grep -q 'cloudflare/security-audit-skill' "$NPX_LOG" || fail "security-audit missing, but npx did not fetch it"
 echo "$out" | grep -q '^🔒 security-audit: installed$' || fail "security-audit line wrong: $out"
+
+# 4c — an installer that exits zero without files should report an Addy failure.
+T="$WORK/t4c"; mkdir -p "$T"
+out=$(ADDY_INSTALL_MODE=no-files bash "$GET" --target "$T" 2>&1) || fail "pack install should finish: $out"
+echo "$out" | grep -q '^🧠 helper skills: failed — 🔍 Checks retries it$' || fail "missing Addy files reported as installed"
 
 # 5 — a target that isn't a directory is refused, and nothing is written.
 : > "$WORK/a-file"
@@ -105,7 +127,7 @@ order=$(printf '%s\n' "$out" | grep -oE '^(🧩|🔍|📦|🔧|🧠|🔒|🎉|�
 printf '%s\n' "$out" | grep -q '^   ✓ curl · tar · python3 · gh · jq · node$' || fail "checks line wrong: $out"
 printf '%s\n' "$out" | grep -q '^   🛡️  6 guard hooks → .claude/settings.json (new file)$' || fail "guard line wrong: $out"
 printf '%s\n' "$out" | grep -q '^   ! CLAUDE.md holds its own rules — onboard offers a merge$' || fail "CLAUDE.md hint missing: $out"
-printf '%s\n' "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "helper line wrong: $out"
+printf '%s\n' "$out" | grep -q '^🧠 helper skills: installed$' || fail "helper line wrong: $out"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 13 ] || fail "output should stay ≤ 13 lines: $out"
 
 # 9 — Node missing: the checks line marks it ✗ and helper skills wait for 🔍 Checks.
@@ -117,7 +139,7 @@ for t in bash id curl tar gzip python3 mktemp mkdir rm dirname tr cp ln chmod gr
 done
 out=$(PATH="$NOBIN" bash "$GET" --target "$T" 2>&1) || fail "install without node failed: $out"
 printf '%s\n' "$out" | grep -q '✗ node' || fail "missing node should be marked ✗: $out"
-printf '%s\n' "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "helper line should defer to Checks: $out"
+printf '%s\n' "$out" | grep -q '^🧠 helper skills: skipped — 🔍 Checks will fix this$' || fail "helper line should defer to Checks: $out"
 printf '%s\n' "$out" | grep -q '^🔒 security-audit: skipped — 🔍 Checks will fix this$' || fail "security-audit line should defer to Checks: $out"
 
-echo "PASS: test-get.sh (10 cases)"
+echo "PASS: test-get.sh (11 cases)"

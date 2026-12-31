@@ -28,4 +28,4 @@ Drives a GitHub Project board on its own: drag a card into `Ready`, and it comes
 
 ## Install
 
-Part of the super-board pack: `./install.sh /path/to/project`. Needs `gh` (authenticated), `jq`, bash 3.2+, a GitHub Project (v2) with a `Status` field, dynamic workflows on in `/config`, and the locally bundled Addy Osmani skills. Ships `pr-security-review` (run by the Tester in QA on every PR); `get.sh` and onboard also add Cloudflare's on-demand [`security-audit`](https://github.com/cloudflare/security-audit-skill). Full reference: [`docs/super-board/README.md`](../../docs/super-board/README.md).
+Part of the super-board pack: `./install.sh /path/to/project`. Needs `gh` (authenticated), `jq`, bash 3.2+, a GitHub Project (v2) with a `Status` field, dynamic workflows on in `/config`, and the Addy Osmani skills (installed by `get.sh` or onboard). Ships `pr-security-review` (run by the Tester in QA on every PR); `get.sh` and onboard also add Cloudflare's on-demand [`security-audit`](https://github.com/cloudflare/security-audit-skill). Full reference: [`docs/super-board/README.md`](../../docs/super-board/README.md).

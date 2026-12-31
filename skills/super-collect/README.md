@@ -1,6 +1,6 @@
 # /super-collect
 
-Finds problems in one project, checks each one, and writes one findings doc. Addy Osmani's bundled
+Finds problems in one project, checks each one, and writes one findings doc. Addy Osmani's
 `agent-skills:spec-driven-development` turns that doc into a spec and `agent-skills:planning-and-task-breakdown` turns the spec into tickets. Then 1–5
 tickets go to `agent-skills:incremental-implementation`; 6+ go to the super-board Backlog. See [routing](../../docs/super-board/routing.md).
 

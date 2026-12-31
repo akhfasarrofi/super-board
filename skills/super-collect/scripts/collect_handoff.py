@@ -62,7 +62,7 @@ def route(args):
     if missing:
         out["reason"] = (" and ".join("agent-skills:" + n for n in missing) + " not installed in " + str(Path(args.root).resolve())
                          + " — filing each finding straight into Backlog instead. "
-                         + "Reinstall super-board to restore the bundled planning skills.")
+                         + "Run /super-board onboard to install the Addy planning skills.")
     print(json.dumps(out))
     return 0
 

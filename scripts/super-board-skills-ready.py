@@ -3,7 +3,7 @@
 
 --cards accepts an array file or stdin (-). --hydrate fills absent issue bodies via
 our guarded GitHub reader before resolution. --profile setup checks the pack and
-unconditional helper union. --home and --catalog isolate authoritative inventories.
+all nine Addy helpers. --home and --catalog isolate authoritative inventories.
 No directory, lockfile, or plugin cache is evidence of an available skill.
 """
 from __future__ import annotations
@@ -425,6 +425,8 @@ def report(root, host, cards=None, profile=None, lane=None, require=(), home=Non
         chain = list(requirements(card, lane, require))
         if profile:
             chain += [('setup', name, 'required', 'boundary: setup nine-skill installation') for name in CORE]
+            chain += [('setup', 'agent-skills:' + name, 'required', 'upstream: addyosmani/agent-skills')
+                      for name in REGISTRY['aliases']['agent-skills']]
             for _, names in REGISTRY['build_rows']:
                 chain += [('build', name, 'required', 'label: ' + POLICY) for name in names]
         seen = set()

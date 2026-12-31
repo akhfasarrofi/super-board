@@ -7,7 +7,7 @@
 # Options (everything else that starts with "-" goes straight to install.sh):
 #   --target <dir>        project to install into (default: the current folder)
 #   --ref <tag|branch>    which version to fetch (default: the latest release)
-#   --no-helper-skills    skip `npx skills@latest add` for
+#   --no-helper-skills    skip `npx skills@latest add` for addyosmani/agent-skills and
 #                         cloudflare/security-audit-skill
 #   -h, --help            show this help
 # Passed through to install.sh: --no-hooks, --protect-main, --hosts=<list>.
@@ -28,6 +28,20 @@ die()  { printf '❌ %s\n' "$*" >&2; exit "${2:-1}"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() { sed -n '2,20p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' || true; }
+
+ADDY_SKILLS=(api-and-interface-design code-review-and-quality debugging-and-error-recovery
+             documentation-and-adrs git-workflow-and-versioning incremental-implementation
+             planning-and-task-breakdown spec-driven-development test-driven-development)
+
+addy_skills_present() {
+  local target="$1" skill
+  for skill in "${ADDY_SKILLS[@]}"; do
+    if [ ! -s "$target/.claude/skills/$skill/SKILL.md" ] &&
+       [ ! -s "${HOME:-/nonexistent}/.claude/skills/$skill/SKILL.md" ]; then
+      return 1
+    fi
+  done
+}
 
 # Cloudflare's security-audit counts as present when skills-lock.json lists it, or its
 # SKILL.md already sits in a skills folder Claude reads.
@@ -148,6 +162,22 @@ except Exception: print("")' 2>/dev/null || true)"
   # Quiet mode: install.sh prints only its "🔧 installing" group; the summary is ours.
   SUPER_BOARD_QUIET_NEXT=1 bash "$src/install.sh" ${pass[@]+"${pass[@]}"} "$target" || die "install.sh stopped with an error (see above). Nothing else was changed after that point." 1
 
+  # --- helper skills ----------------------------------------------------
+  local helper_note
+  if [ "$helpers" -eq 0 ]; then
+    case " $later " in
+      *" node "*) helper_note="skipped — 🔍 Checks will fix this" ;;
+      *) helper_note="skipped (--no-helper-skills)" ;;
+    esac
+  elif addy_skills_present "$target"; then
+    helper_note="already installed"
+  elif (cd "$target" && npx -y skills@latest add addyosmani/agent-skills --skill "${ADDY_SKILLS[@]}" \
+        -a claude-code codex opencode -y </dev/null >"$tmp/npx-addy.log" 2>&1) && addy_skills_present "$target"; then
+    helper_note="installed"
+  else
+    helper_note="failed — 🔍 Checks retries it"
+  fi
+
   # --- security-audit (Cloudflare, standalone, run on demand) ------------
   local audit_note
   if [ "$helpers" -eq 0 ]; then
@@ -164,7 +194,7 @@ except Exception: print("")' 2>/dev/null || true)"
   fi
 
   # --- summary ----------------------------------------------------------
-  say "🧠 helper skills: bundled Addy Osmani skills installed"
+  say "🧠 helper skills: $helper_note"
   say "🔒 security-audit: $audit_note"
   say "🎉 super-board $version is installed"
   say "👉 next: open Claude Code here and run /super-board onboard"

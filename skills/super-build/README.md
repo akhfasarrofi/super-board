@@ -5,7 +5,7 @@ The Builder: turns a `Ready` card into a branch, the smallest safe change, tests
 ## What It Does
 
 - **Works in its own git worktree** on `issue-<N>-<slug>`, and picks up an existing branch if a stopped run left one.
-- **Routes bundled Addy skills** from the label or `Skills:` override. The [decision policy](references/decision-policy.md#label-routing) documents the readiness gate's routes.
+- **Routes Addy skills** from the label or `Skills:` override. The [decision policy](references/decision-policy.md#label-routing) documents the readiness gate's routes.
 - **Simplest solution first**: runs `ponytail:ponytail` before the first line of code, or an inline ladder when the plugin is absent. Validation, security, data-loss protection and accessibility are never cut.
 - **Reads official docs first** when a card touches a third-party API or SDK, an upgrade, or auth/billing, and lists them as `Docs:` bullets in the PR's Solution block.
 - **On a rebuild** it fixes every `[builder]` review thread and the Tester's latest failure, and fixes the code, not just the thread.

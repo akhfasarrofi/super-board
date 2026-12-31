@@ -26,7 +26,7 @@ What `fix` does, with NO question (all of it backed up first to
   - migrates every .claude/super-board/configs/*.json to the v3 keys (migrate-config), and
     writes a missing top-level `host` from --host (check flags a host outside claude/codex/opencode)
   - `git init` when the folder is not a repo
-  - adds the optional Cloudflare security-audit when Node is present
+  - adds missing Addy Osmani helpers and the optional Cloudflare security-audit when Node is present
 It never installs a system tool or signs in: those come back in `needs` with the exact
 command for this OS, for onboard to ask about.
 
@@ -58,7 +58,6 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]
 HOSTS = ("claude", "codex", "opencode")  # config `host`; super-board-host.sh accepts the same
@@ -190,6 +189,16 @@ def helper_readiness(root, host="claude", home=None, catalog=None):
     return result
 
 
+def missing_addy_skills(readiness):
+    return sorted({entry["name"].split(":", 1)[1] for entry in readiness["entries"]
+                   if entry["status"] == "missing" and entry["name"].startswith("agent-skills:")})
+
+
+def addy_install_command(names):
+    return ["npx", "-y", "skills@latest", "add", "addyosmani/agent-skills", "--skill",
+            *names, "-a", "claude-code", "codex", "opencode", "-y"]
+
+
 def security_audit_present(root, readiness):
     """Cloudflare's security-audit counts as installed when skills-lock.json lists it or the
     resolver found its SKILL.md (it is an optional QA entry in the registry)."""
@@ -304,11 +313,6 @@ def check(root, pack, host="claude", home=None, catalog=None):
     upgrade_rec = load_json(os.path.join(claude, "super-board", "upgrade.json")) or {}
     missing = []
     missing += [f"skill {s}" for s in SKILLS if not os.path.isfile(os.path.join(claude, "skills", s, "SKILL.md"))]
-    if pack:
-        for skill in sorted(Path(pack).glob("vendor/agent-skills/skills/*/SKILL.md")):
-            name = skill.parent.name
-            if not Path(claude, "skills", name, "SKILL.md").is_file():
-                missing.append(f"skill {name}")
     missing += [f"script {b}" for b in BIN if not os.path.isfile(os.path.join(claude, "bin", b))]
     missing += [f"workflow {w}" for w in WORKFLOWS if not os.path.isfile(os.path.join(claude, "workflows", w))]
     hook_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(pack, "hooks", "*.py"))) if pack else []
@@ -341,15 +345,18 @@ def check(root, pack, host="claude", home=None, catalog=None):
         older = True
     from_v = upgrade_rec.get("from") or (have_v if have_v and pack_version and vtuple(have_v) < vtuple(pack_version) else None)
     fam = os_family()
+    readiness = helper_readiness(root, host, home, catalog)
     needs = []
     for t in ("git", "gh", "jq", "node"):
         if not have(t if t != "node" else "npx"):
             why, cmds = TOOLS[t]
             cmd = cmds[fam]
             if t == "node":
+                missing_addy = missing_addy_skills(readiness)
+                if missing_addy:
+                    cmd += " && " + " ".join(addy_install_command(missing_addy))
                 cmd += " && " + SECURITY_AUDIT_CMD
             needs.append({"kind": "tool", "name": t, "why": why, "command": cmd})
-    readiness = helper_readiness(root, host, home, catalog)
     helpers = readiness["ready"]
     security_audit = security_audit_present(root, readiness)
     git = is_git_repo(root)
@@ -448,6 +455,18 @@ def fix(root, pack, helpers=True, dry=False, host="claude", home=None, catalog=N
         if not dry:
             run(["git", "init", "-q"], cwd=root)
         fixed.append("git repo created (git init)")
+
+    missing_addy = missing_addy_skills(before["helper_readiness"])
+    if helpers and missing_addy and have("npx"):
+        if dry:
+            notes.append("would install missing Addy Osmani skills: " + ", ".join(missing_addy))
+        else:
+            run(addy_install_command(missing_addy), cwd=root, input="")
+            remaining = missing_addy_skills(helper_readiness(root, host, home, catalog))
+            if remaining:
+                notes.append("Addy install attempted; skills remain unavailable: " + ", ".join(remaining))
+            else:
+                fixed.append("Addy Osmani skills installed from upstream")
 
     if helpers and not before["security_audit"] and have("npx"):
         if not dry:

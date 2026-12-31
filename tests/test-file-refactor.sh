@@ -131,7 +131,7 @@ echo "── the two machine-read sections, and where the card lands"
 printf '## Problem\nThe Window rule is written twice.\n\n## Context\n- **Where:** `src/window.ts`\n\n## Fix\nOne rule.\n' > "$WORK/bare.md"
 OUT=$(DEDUPE_HIT="" STATUS_OPTS="Backlog Ready Done" run --config "$WORK/config.json" \
   --title "Bare note" --body-file "$WORK/bare.md" --fingerprint "bare|note")
-has "suggests the bundled Addy helper"     "$(cat "$BODY_LOG")" "agent-skills:api-and-interface-design"
+has "suggests the Addy helper"     "$(cat "$BODY_LOG")" "agent-skills:api-and-interface-design"
 has "appends Blocked by when absent"      "$(cat "$BODY_LOG")" "## Blocked by"
 has "states None explicitly"              "$(cat "$BODY_LOG")" "- None."
 has "appends a criteria placeholder"      "$(cat "$BODY_LOG")" "## Acceptance Criteria"

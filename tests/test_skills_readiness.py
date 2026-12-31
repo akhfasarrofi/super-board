@@ -344,14 +344,19 @@ class Readiness(unittest.TestCase):
             self.assertIn('Claude', diagnostic)
             self.assertNotIn('Traceback', diagnostic)
 
-    def test_setup_union_reports_every_unconditional_requirement(self):
+    def test_setup_union_checks_addy_helpers_beyond_worker_requirements(self):
         self.full()
+        for name in ('git-workflow-and-versioning', 'documentation-and-adrs',
+                     'spec-driven-development', 'planning-and-task-breakdown'):
+            self.put(name)
         process = subprocess.run([sys.executable, str(CLI), '--root', str(self.root), '--host', 'claude', '--home', str(self.home), '--profile', 'setup'], text=True, capture_output=True)
         self.assertEqual(process.returncode, 0, process.stderr)
         result = json.loads(process.stdout)
         for name in CORE:
             self.assertIn(name, [e['name'] for e in result['entries']])
-        self.assertTrue(any(e['name'] == 'agent-skills:debugging-and-error-recovery' and e['requirement'] == 'required' for e in result['entries']))
+        required = {e['name'] for e in result['entries'] if e['lane'] == 'setup' and e['requirement'] == 'required'}
+        self.assertIn('agent-skills:debugging-and-error-recovery', required)
+        self.assertIn('agent-skills:planning-and-task-breakdown', required)
 
 if __name__ == '__main__':
     unittest.main()

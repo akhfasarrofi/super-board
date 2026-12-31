@@ -143,7 +143,7 @@ user a question: the run is unattended, and a skill that waits is a skill that h
 
 | Lane | Loads |
 |---|---|
-| **super-build** | Uses the bundled Addy helpers selected by the issue labels or `Skills:`. Reviews its diff and verifies each acceptance criterion. |
+| **super-build** | Uses the Addy helpers selected by the issue labels or `Skills:`. Reviews its diff and verifies each acceptance criterion. |
 | **super-qa** | Uses `test-driven-development`, `debugging-and-error-recovery`, the inline test strategy and verification checks, plus `pr-security-review`. |
 | **super-review** | Uses `code-review-and-quality` and `api-and-interface-design` on the merge-base diff, then checks acceptance criteria against evidence. |
 
@@ -321,7 +321,7 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 - The workflow backend needs dynamic workflows enabled in Claude Code.
 - The usage guard reads only what an interactive status line recorded; headless runs see no usage.
 - `verify_commands` are only as good as your test suite. Without them the gate says it proved nothing.
-- `install.sh` copies the [pinned Addy skills](../../vendor/agent-skills/README.md) and their MIT notice into the project.
+- `get.sh` and onboard Checks install the required [Addy skills](https://github.com/addyosmani/agent-skills) via `npx skills`. With a local `install.sh` install, onboard Checks fetches the helpers.
 - The Tester (QA lane) runs the bundled `pr-security-review` on every PR, and a finding fails QA; it reports only high-confidence findings, so it is not a full audit. Cloudflare's `security-audit` (added by get.sh and onboard) covers the whole repo, and only runs when you ask.
 - `bash` 3.2+ (stock macOS is fine), `jq` and Python 3 are required on the machine running the loop.
 
@@ -329,7 +329,6 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 
 ```
   skills/<name>/   SKILL.md (agent prompt) · README.md · references/ · scripts/
-  vendor/          pinned Addy skill files and MIT notice
   workflows/       super-board-wave.js, ui-refine-loop.js
   scripts/         dispatcher, planner, merge gate, usage check, filers, README sync
   hooks/           guard hooks, cleanup-wt, settings snippets; dev/ = skill-eval gate (never installed)
