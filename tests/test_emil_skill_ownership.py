@@ -1,0 +1,98 @@
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+PACK = Path(__file__).resolve().parents[1]
+SKILL = "emil-design-eng"
+
+
+class EmilSkillOwnershipTests(unittest.TestCase):
+    def setUp(self):
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name)
+        self.shared = self.root / ".agents" / "skills" / SKILL
+        self.claude = self.root / ".claude" / "skills" / SKILL
+
+    def run_installer(self, *flags):
+        result = subprocess.run(["bash", str(PACK / "install.sh"), *flags, str(self.root)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def put_custom(self, path, name="My local design skill"):
+        path.mkdir(parents=True)
+        (path / "SKILL.md").write_text(name)
+        (path / "MY-NOTES.md").write_text("keep this")
+
+    def assert_custom(self, path, name="My local design skill"):
+        self.assertEqual((path / "SKILL.md").read_text(), name)
+        self.assertEqual((path / "MY-NOTES.md").read_text(), "keep this")
+
+    def test_install_preserves_user_shared_skill_and_links(self):
+        self.put_custom(self.shared)
+        self.claude.parent.mkdir(parents=True)
+        self.claude.symlink_to(self.shared, target_is_directory=True)
+        self.run_installer("--no-hooks")
+        self.assert_custom(self.shared)
+        self.assertEqual(self.claude.readlink(), self.shared)
+
+    def test_install_preserves_user_regular_host_skill(self):
+        self.put_custom(self.claude)
+        self.run_installer("--no-hooks")
+        self.assertFalse(self.claude.is_symlink())
+        self.assert_custom(self.claude)
+
+    def test_install_preserves_external_and_dangling_host_links(self):
+        external = self.root / "external" / SKILL
+        self.put_custom(external)
+        self.claude.parent.mkdir(parents=True)
+        self.claude.symlink_to(external, target_is_directory=True)
+        dangling = self.claude.with_name("ui-research")
+        dangling.symlink_to("missing", target_is_directory=True)
+        self.run_installer("--no-hooks")
+        self.assert_custom(external)
+        self.assertEqual(dangling.readlink(), Path("missing"))
+
+    def test_upgrade_preserves_edits_to_installed_skills_and_links(self):
+        self.run_installer("--no-hooks")
+        (self.root / ".agents/skills/super-board/VERSION").write_text("1.0.0")
+        (self.shared / "SKILL.md").write_text("My local design skill")
+        (self.shared / "MY-NOTES.md").write_text("keep this")
+        self.run_installer("--no-hooks", "--hosts=codex")
+        self.assert_custom(self.claude)
+        self.assert_custom(self.root / ".codex" / "skills" / SKILL)
+        self.assertTrue((self.root / ".claude/super-board/upgrade.json").is_file())
+
+    def test_uninstall_removes_only_unchanged_owned_entries(self):
+        shadow = self.root / ".opencode/skills/ui-research"
+        self.put_custom(shadow)
+        self.run_installer("--no-hooks", "--hosts=codex,opencode")
+        (self.shared / "SKILL.md").write_text("My local design skill")
+        (self.shared / "MY-NOTES.md").write_text("keep this")
+        alternate = self.root / ".codex/skills/animation-vocabulary"
+        alternate.unlink()
+        alternate.symlink_to(shadow, target_is_directory=True)
+        self.run_installer("--remove-emil-skills")
+        self.run_installer("--remove-emil-skills")
+        self.assert_custom(self.claude)
+        self.assert_custom(shadow)
+        self.assertEqual(alternate.readlink(), shadow)
+        self.assertFalse(os.path.lexists(self.claude.with_name("ui-research")))
+        self.assertFalse(os.path.lexists(self.shared.with_name("animation-vocabulary")))
+        self.assertTrue((self.root / ".claude/skills/super-board/SKILL.md").is_file())
+
+    def test_uninstall_keeps_unrecorded_even_when_identical_to_pack(self):
+        original = PACK / "vendor/emilkowalski/skills" / SKILL
+        shutil.copytree(original, self.shared)
+        self.run_installer("--no-hooks")
+        self.run_installer("--remove-emil-skills")
+        for file in original.iterdir():
+            self.assertEqual((self.shared / file.name).read_bytes(), file.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

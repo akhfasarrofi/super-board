@@ -67,6 +67,40 @@ class AnimationGuardTests(unittest.TestCase):
         })
         self.assertEqual(denied["permissionDecision"], "deny")
 
+    def test_review_motion_patterns_require_the_skill(self):
+        cases = [
+            ("chip.css", ".chip { transition:\n opacity 100ms,\n transform 150ms;\n}", "150ms", "200ms"),
+            ("chip.tsx", '<div className={cn("transition duration-150", x)} />', "duration-150", "duration-200"),
+            ("chip.css", ".chip { @apply transition duration-150; }", "duration-150", "duration-200"),
+            ("chip.tsx", "<div style={{ transitionDuration: '150ms', color: 'red' }} />", "150ms", "200ms"),
+            ("chip.tsx", "<motion.div initial={{ opacity: 0 }} />", "opacity: 0", "opacity: 1"),
+            ("chip.tsx", "<motion.div variants={{ hidden: { opacity: 0 } }} />", "opacity: 0", "opacity: 1"),
+            ("chip.vue", """<div :class="{ 'animate-spin': on }" />""", "animate-spin", "animate-bounce"),
+            ("chip.vue", "<style>.chip { transition:\n opacity 150ms,\n transform 200ms; }</style>", "200ms", "250ms"),
+            ("chip.tsx", "const Chip = styled.div\x60transition: opacity 150ms;\x60", "150ms", "200ms"),
+        ]
+        for path, original, old, new in cases:
+            with self.subTest(original=original):
+                result = self.edit(path, original, old, new)
+                self.assertEqual((result or {}).get("permissionDecision"), "deny")
+
+    def test_review_non_motion_edits_are_allowed(self):
+        cases = [
+            ("state.ts", "const state = { transition: 'idle' };", "'idle'", "'done'"),
+            ("state.ts", "type State = { transition: string };", "string", "number"),
+            ("chip.tsx", '<div className="transition-banner" />', "transition-banner", "transition-panel"),
+            ("chip.ts", "requestAnimationFrame(() => a.focus());", "a.focus", "b.focus"),
+            ("chip.tsx", "<div style={{ transitionDuration: '150ms', color: 'red' }} />", "red", "blue"),
+            ("chip.sass", ".chip\n  transition: opacity 150ms\n  color: red\n", "red", "blue"),
+        ]
+        for path, original, old, new in cases:
+            with self.subTest(original=original):
+                self.assertIsNone(self.edit(path, original, old, new))
+
+    def edit(self, path, original, old, new):
+        (self.root / path).write_text(original)
+        return self.call("PreToolUse", "Edit", {"file_path": path, "old_string": old, "new_string": new})
+
 
 if __name__ == "__main__":
     unittest.main()

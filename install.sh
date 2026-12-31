@@ -6,6 +6,7 @@
 #
 # Usage:
 #   ./install.sh [--no-hooks] [--protect-main] [--hosts claude,codex,opencode] [target-project-dir]
+#   ./install.sh --remove-emil-skills [target-project-dir]
 # Defaults to the current working directory. --no-hooks skips the guard hooks
 # and leaves settings.json untouched. --protect-main also wires the opt-in
 # guard that blocks direct and force pushes to main/master/base_branch; with
@@ -34,6 +35,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOKS=1
 PROTECT=0
+REMOVE_EMIL=0
 TARGET=""
 ASKED_HOSTS=""
 want_hosts=0
@@ -42,6 +44,7 @@ for arg in "$@"; do
   case "$arg" in
     --no-hooks) HOOKS=0 ;;
     --protect-main) PROTECT=1 ;;
+    --remove-emil-skills) REMOVE_EMIL=1 ;;
     --hosts) want_hosts=1 ;;
     --hosts=*) ASKED_HOSTS="$ASKED_HOSTS,${arg#--hosts=}" ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
@@ -58,18 +61,15 @@ TARGET="${TARGET:-$PWD}"
 PRIMARY_SKILLS="super-board super-build super-qa super-review super-collect"
 SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review"
 EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
-ALL_SKILLS="$PRIMARY_SKILLS $SECONDARY_SKILLS $EMIL_SKILLS"
-
-skill_source() {
-  case " $EMIL_SKILLS " in
-    *" $1 "*) printf '%s\n' "$REPO_ROOT/vendor/emilkowalski/skills/$1" ;;
-    *) printf '%s\n' "$REPO_ROOT/skills/$1" ;;
-  esac
-}
+ALL_SKILLS="$PRIMARY_SKILLS $SECONDARY_SKILLS"
 
 if [ ! -d "$TARGET" ]; then
   echo "target directory not found: $TARGET" >&2
   exit 64
+fi
+EMIL_INSTALLER="$REPO_ROOT/scripts/super-board-emil-skills.py"
+if [ "$REMOVE_EMIL" -eq 1 ]; then
+  exec python3 "$EMIL_INSTALLER" remove "$TARGET"
 fi
 
 # Hosts: claude always; codex/opencode when asked, configured or detected.
@@ -111,7 +111,7 @@ for d in "$SHARED/skills/super-board" "$TARGET/.claude/skills/super-board"; do
 done
 ADDED_SKILLS=""
 if [ -n "$PREV_VERSION" ]; then
-  for skill in $ALL_SKILLS; do
+  for skill in $ALL_SKILLS $EMIL_SKILLS; do
     [ -e "$SHARED/skills/$skill" ] || [ -e "$TARGET/.claude/skills/$skill" ] || ADDED_SKILLS="$ADDED_SKILLS $skill"
   done
 fi
@@ -123,7 +123,7 @@ echo "🔧 installing"
 # the pack (or a linked source skill); clearing it would destroy our input.
 # A destination inside its source would instead recursively copy into itself.
 SKILL_SOURCES=()
-for skill in $ALL_SKILLS; do SKILL_SOURCES+=("$(skill_source "$skill")"); done
+for skill in $ALL_SKILLS; do SKILL_SOURCES+=("$REPO_ROOT/skills/$skill"); done
 python3 - "$REPO_ROOT" "$TARGET" "$HOSTS" "${SKILL_SOURCES[@]}" <<'PY'
 from pathlib import Path
 import sys
@@ -231,7 +231,7 @@ link_entry() {
 }
 
 for skill in $ALL_SKILLS; do
-  source=$(skill_source "$skill")
+  source="$REPO_ROOT/skills/$skill"
   if [ ! -d "$source" ]; then
     echo "    ✗ missing $skill in repo — skipping" >&2
     continue
@@ -278,13 +278,14 @@ for host in $HOSTS; do
     rel=$(relpath "$SHARED/$group" "$TARGET/.$host/$group")
     case "$group" in
       skills) for skill in $ALL_SKILLS; do
-                link_entry "$host" skills "$skill" "$(skill_source "$skill")" dir "$rel"; done ;;
+                link_entry "$host" skills "$skill" "$REPO_ROOT/skills/$skill" dir "$rel"; done ;;
       bin) for script in $SCRIPTS; do link_entry "$host" bin "$script" "$REPO_ROOT/scripts/$script" file "$rel"; done ;;
       workflows) for wf in $WORKFLOWS; do link_entry "$host" workflows "$wf" "$REPO_ROOT/workflows/$wf" file "$rel"; done ;;
       hooks) for h in $HOOK_FILES; do link_entry "$host" hooks "$h" "$REPO_ROOT/hooks/$h" file "$rel"; done ;;
     esac
   done
 done
+python3 "$EMIL_INSTALLER" install "$TARGET" $HOSTS
 if [ "$COPIED" -eq 1 ]; then
   echo "   ✓ skills, scripts and workflows → .agents/ (copied into $LINKED: no symlinks here)"
 else

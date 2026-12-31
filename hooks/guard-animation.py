@@ -7,32 +7,100 @@ import sys
 from pathlib import Path
 
 SKILL = "emil-design-eng"
-WEB_FILES = {".css", ".scss", ".sass", ".less", ".html", ".js", ".jsx",
-             ".ts", ".tsx", ".mjs", ".vue", ".svelte", ".astro"}
-MOTION = re.compile(
+STYLESHEETS = {".css", ".scss", ".sass", ".less"}
+WEB_FILES = STYLESHEETS | {".html", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".vue", ".svelte", ".astro"}
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.S | re.I)
+CSS_MOTION = re.compile(
     r"@(?:-\w+-)?keyframes\s+[^\s{]+\s*\{(?:[^{}]|\{[^{}]*\})*\}"
     r"|@media\s*\([^)]*prefers-reduced-motion[^)]*\)"
-    r"|(?<![\w-])(?:-\w+-)?(?:animation|transition)(?:-[\w-]+)?\s*:\s*[^;}\n]+"
-    r"|\b(?:animation(?:Name|Duration|TimingFunction)?|transition(?:Duration|TimingFunction)?|"
-    r"animate|layoutId|whileHover|whileTap|whileInView)\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\}"
-    r"|(?:\.animate|\brequestAnimationFrame|\bgsap\.(?:to|from|fromTo|timeline))"
+    r"|(?<![\w-])(?:-\w+-)?(?:animation|transition)(?:-[\w-]+)?\s*:\s*[^;}]+"
+)
+SASS_MOTION = re.compile(r"^\s*(?:-\w+-)?(?:animation|transition)(?:-[\w-]+)?\s*:[^\n]+", re.M)
+JS_MOTION = re.compile(
+    r"(?:\.animate|\bgsap\.(?:to|from|fromTo|timeline))"
     r"\s*\((?:[^()]|\([^()]*\))*\)"
 )
-CLASSES = re.compile(r"""\bclass(?:Name)?\s*=\s*\{?\s*(["'\x60])([^"'\x60]*)\1""")
-MOTION_CLASS = re.compile(r"(?:[\w-]+:)*(?:animate-[\w-]+|transition(?:-[\w-]+)?|motion-(?:safe|reduce):[\w:-]+)")
-MOTION_MODIFIER = re.compile(r"(?:[\w-]+:)*(?:duration|delay|ease)-[\w-]+")
+STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60)"""
+QUOTED = re.compile(STRING)
+STYLE_TEMPLATE = re.compile(r"(?:\bcss|\bstyled\.[\w]+)\s*(\x60(?:\\.|[^\x60\\])*\x60)")
+JSX_TOKENS = re.compile(STRING + r"|[{}>]")
+ATTRS = re.compile(r"(?<![\w-])((?:v-bind:|:)?class(?:Name)?|style)\s*=\s*")
+MOTION_TAG = re.compile(r"<(?:motion|m)\.[\w-]+\b")
+MOTION_PROP = re.compile(r"\b(initial|animate|exit|variants|transition|layoutId|while\w+)\s*=\s*")
+STYLE_PROP = re.compile(
+    r"\b((?:animation|transition)(?:[A-Z]\w*)?)\s*:\s*(" + STRING + r"|[^,}\n]+)"
+)
+APPLY = re.compile(r"@apply\s+([^;}]+)")
+VARIANT = r"(?:[\w-]+:)*"
+UTILITY_VALUE = r"(?:[\w-]+|\[[^\s]+\])"
+MOTION_CLASS = re.compile(VARIANT + r"(?:animate-" + UTILITY_VALUE
+    + r"|transition(?:-(?:none|all|colors|opacity|shadow|transform|normal|discrete|\[[^\s]+\]))?)")
+MOTION_MODIFIER = re.compile(VARIANT + r"(?:duration|delay|ease)-" + UTILITY_VALUE)
 
 
-def motion(text):
+def jsx_value_end(text, start, in_tag=False):
+    """Find the end of a JSX expression or opening tag, ignoring quoted delimiters."""
+    depth = 0
+    for token in JSX_TOKENS.finditer(text, start):
+        value = token.group()
+        if value == "{":
+            depth += 1
+        elif value == "}":
+            depth -= 1
+            if not in_tag and depth == 0:
+                return token.end()
+        elif in_tag and value == ">" and depth == 0:
+            return token.end()
+    return start
+
+
+def attribute(text, start):
+    quoted = QUOTED.match(text, start)
+    if quoted:
+        return quoted.group()[1:-1]
+    if text[start:start + 1] == "{":
+        end = jsx_value_end(text, start)
+        if end > start:
+            return text[start + 1:end - 1]
+    return ""
+
+
+def motion_classes(values):
+    names = " ".join(values).split()
+    if any(MOTION_CLASS.fullmatch(name) for name in names):
+        return [name for name in names if MOTION_CLASS.fullmatch(name) or MOTION_MODIFIER.fullmatch(name)]
+    return []
+
+
+def motion(text, suffix):
     text = re.sub(r"/\*.*?\*/|^\s*//[^\n]*", "", text, flags=re.S | re.M)
-    declarations = [re.sub(r"\s+", "", match.group()) for match in MOTION.finditer(text)]
+    styles = [text] if suffix in STYLESHEETS else STYLE_BLOCK.findall(text)
+    declarations = []
     classes = []
-    for _, value in CLASSES.findall(text):
-        names = value.split()
-        if any(MOTION_CLASS.fullmatch(name) for name in names):
-            classes.extend(name for name in names
-                           if MOTION_CLASS.fullmatch(name) or MOTION_MODIFIER.fullmatch(name))
-    return declarations, classes
+    if suffix not in STYLESHEETS:
+        declarations.extend(JS_MOTION.findall(text))
+        styles.extend(value[1:-1] for value in STYLE_TEMPLATE.findall(text))
+        for attr in ATTRS.finditer(text):
+            value = attribute(text, attr.end())
+            if attr[1] == "style":
+                declarations.extend(name + ":" + val for name, val in STYLE_PROP.findall(value))
+                if text[attr.end():attr.end() + 1] != "{":
+                    styles.append(value)
+            else:
+                if ":" in attr[1] or text[attr.end():attr.end() + 1] == "{":
+                    values = [part[1:-1] for part in QUOTED.findall(value)]
+                else:
+                    values = [value]
+                classes.extend(motion_classes(values))
+        for tag in MOTION_TAG.finditer(text):
+            props = text[tag.end():jsx_value_end(text, tag.end(), in_tag=True)]
+            for prop in MOTION_PROP.finditer(props):
+                declarations.append(prop[1] + "=" + attribute(props, prop.end()))
+    for style in styles:
+        declarations.extend((SASS_MOTION if suffix == ".sass" else CSS_MOTION).findall(style))
+        for rule in APPLY.findall(style):
+            classes.extend(motion_classes([rule]))
+    return [re.sub(r"\s+", "", value) for value in declarations], classes
 
 
 def edits_motion(payload):
@@ -52,7 +120,7 @@ def edits_motion(payload):
         for edit in tool_input.get("edits", [tool_input]):
             count = -1 if edit.get("replace_all") else 1
             after = after.replace(edit["old_string"], edit["new_string"], count)
-    return motion(before) != motion(after)
+    return motion(before, path.suffix.lower()) != motion(after, path.suffix.lower())
 
 
 def marker(payload):

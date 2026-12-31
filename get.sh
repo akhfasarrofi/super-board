@@ -10,7 +10,7 @@
 #   --no-helper-skills    skip upstream helper skills and cloudflare/security-audit-skill
 #                         for this install
 #   -h, --help            show this help
-# Passed through to install.sh: --no-hooks, --protect-main, --hosts=<list>.
+# Passed through to install.sh: --no-hooks, --protect-main, --hosts=<list>, --remove-emil-skills.
 #
 # Environment:
 #   SUPER_BOARD_REF       same as --ref
@@ -68,7 +68,7 @@ security_audit_present() {
 }
 
 main() {
-  local target="" ref="${SUPER_BOARD_REF:-}" helpers=1
+  local target="" ref="${SUPER_BOARD_REF:-}" helpers=1 remove_emil=0
   local repo="${SUPER_BOARD_REPO:-EricTechPro/super-board}"
   local pass=()
 
@@ -79,6 +79,7 @@ main() {
       --ref) [ $# -ge 2 ] || die "--ref needs a tag or branch name" 64; ref="$2"; shift 2 ;;
       --ref=*) ref="${1#--ref=}"; shift ;;
       --no-helper-skills) helpers=0; shift ;;
+      --remove-emil-skills) pass+=("$1"); remove_emil=1; shift ;;
       -h|--help) usage; exit 0 ;;
       -*) pass+=("$1"); shift ;;
       *) [ -z "$target" ] || die "two target folders given: '$target' and '$1'" 64; target="$1"; shift ;;
@@ -172,6 +173,7 @@ except Exception: print("")' 2>/dev/null || true)"
   # --- install ----------------------------------------------------------
   # Quiet mode: install.sh prints only its "🔧 installing" group; the summary is ours.
   SUPER_BOARD_QUIET_NEXT=1 bash "$src/install.sh" ${pass[@]+"${pass[@]}"} "$target" || die "install.sh stopped with an error (see above). Nothing else was changed after that point." 1
+  [ "$remove_emil" -eq 0 ] || return 0
 
   # --- helper skills ----------------------------------------------------
   local helper_note

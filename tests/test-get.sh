@@ -181,6 +181,13 @@ test_legacy_ref() {
 regressions=0
 (test_codex_host) || regressions=1
 (test_legacy_ref) || regressions=1
+T="$WORK/remove"; mkdir -p "$T"
+bash "$GET" --target "$T" >/dev/null
+: > "$NPX_LOG"
+bash "$GET" --remove-emil-skills --target "$T" >/dev/null
+[ ! -s "$NPX_LOG" ] || fail "Emil removal ran upstream installers"
+[ ! -e "$T/.claude/skills/emil-design-eng" ] || fail "Emil removal kept the unchanged install"
+[ -f "$T/.claude/skills/super-board/SKILL.md" ] || fail "Emil removal touched the board skill"
 [ "$regressions" -eq 0 ] || exit 1
 
-echo "PASS: test-get.sh (13 cases)"
+echo "PASS: test-get.sh (14 cases)"
