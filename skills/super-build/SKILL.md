@@ -28,7 +28,7 @@ The orchestrator needs to know which project board to read.
 Reads `Ready` from the repo's feature project. Resolution order:
 
 1. **`BUILD_LOOP_PROJECT`** env var — project number (e.g. `2`)
-2. **`BUILD_LOOP_OWNER`** env var — project owner (e.g. `EricTechPro`)
+2. **`BUILD_LOOP_OWNER`** env var — GitHub Project owner login (e.g. `example-org`)
 3. **Auto-discovery fallback:** if env vars unset, run `gh project list --owner $(gh repo view --json owner -q .owner.login) --format json` and pick the project whose `title` matches the repo name, or the only open project if there's exactly one.
 
 Surface: `🎯 Reading project: <owner>/<title> (#<n>), column "Ready"`.
@@ -62,7 +62,7 @@ For each Ready item:
 - Capture `content.number` (issue #), `content.title` and `labels`; read the body over REST: `gh api repos/{owner}/{repo}/issues/<N> --jq .body`.
 - **Skip** issues with the `loop:in-progress` label (in flight in another orchestrator) or `loop:halted` label (manually paused) or `human-gated` label (requires manual handling).
 - Parse `body` for `Depends on: #N1, #N2` lines (case-insensitive). If any dep is still open AND not in the current Ready set, the issue is blocked — leave it for a future run.
-- Parse `body` for an optional `Skills:` line (e.g. `Skills: mattpocock-skills:tdd, verification-before-completion`). If absent, the worker uses defaults from the preamble.
+- Parse `body` for an optional `Skills:` line (e.g. `Skills: agent-skills:test-driven-development, verification-before-completion`). If absent, the worker uses defaults from the preamble.
 
 **Ordering:**
 1. **Board order first** — `items` returns cards in the human's manual board order. Respect that. If the user wants Issue X before Issue Y, they drag X above Y on the board.
@@ -145,13 +145,13 @@ handoff complete. Add file summaries and critical inline notes on the PR, not in
 - `git -C .claude/worktrees/issue-N push -u origin loop/issue-N`
 - `gh pr create --draft --base <base-branch> --head loop/issue-N --title "🚧 [wip] <scope>: <slice from worker's final message>"` — the status card says `Refs #N`, never `Closes`, so the merge does not close the issue.
 - `gh issue edit N --remove-label loop:in-progress --add-label human-gated`
-- `gh issue comment N --body "[builder] [report] ⚠️ partial · PR <URL>\nDid: <slice>\n❌ Not done: <worker's reason for stopping>\nNext: Eric"` — the issue stays open with `human-gated` until the rest lands.
+- `gh issue comment N --body "[builder] [report] ⚠️ partial · PR <URL>\nDid: <slice>\n❌ Not done: <worker's reason for stopping>\nNext: {owner_display_name}"` — the issue stays open with `human-gated` until the rest lands.
 - Report: `🟡 Issue #N partial PR opened — issue stays open (human-gated)`
 - **Continue dispatching the next issue in the wave.** A WIP-PARTIAL is NOT a halt. The worker did intentional, scoped work and the orchestrator advances.
 
 **On dispatcher exit 2 or 3 (worker failed or no done-commit):**
 - `gh issue edit N --remove-label loop:in-progress`
-- `gh issue comment N --body "[builder] [report] ❌ failed · exit <X>\nDid: worker ran; worktree \`.claude/worktrees/issue-N\` kept\n❌ Not done: <one line from the log>\nNext: Eric\n\n<details><summary>log tail</summary>\n\n\`\`\`\n$(tail -50 .planning/super-build-logs/issue-N.log)\n\`\`\`\n</details>"`
+- `gh issue comment N --body "[builder] [report] ❌ failed · exit <X>\nDid: worker ran; worktree \`.claude/worktrees/issue-N\` kept\n❌ Not done: <one line from the log>\nNext: {owner_display_name}\n\n<details><summary>log tail</summary>\n\n\`\`\`\n$(tail -50 .planning/super-build-logs/issue-N.log)\n\`\`\`\n</details>"`
 - Report to the user with `tail -50` of `.planning/super-build-logs/issue-N.log`
 - Do NOT open a PR; leave the worktree intact for human inspection
 - Halt the loop
@@ -180,7 +180,7 @@ Every Ready issue should be executable without live clarification. Preferred iss
 
 ## Notes / Constraints
 - Depends on: #123, #456
-- Skills: mattpocock-skills:tdd, verification-before-completion
+- Skills: agent-skills:test-driven-development, verification-before-completion
 - Human gates: <deploy, destructive DB action, product decision, etc.>
 ```
 
@@ -193,7 +193,12 @@ Super Build treats acceptance criteria as the completion contract. Workers must 
 - **Never modify code in the main worktree** while workers are running. Only run `gh` commands and push/PR operations.
 - **Conflicts** between concurrent workers' branches are not resolved here — they surface at the merge gate, and the card comes back to the Builder for a rebuild. Don't auto-resolve.
 - **Report cadence** (to the user, in the session): 1 message at start, 1 per dispatch wave, 1 per completion (success/fail), 1 final summary. Don't spam.
-- **Workers MUST use the right skills.** The worker preamble enforces: workers parse the `Skills:` line from the issue body if present; otherwise they route on the issue's **type label** (`bug` → `diagnosing-bugs`+`tdd`, `feature` → `implement`+`tdd`+`codebase-design`, `refactor`/`tech-debt` → `codebase-design`+`tdd`, `docs` → skip `tdd`), always adding `ponytail:ponytail` (simplest solution first, before any code; inline fallback when the plugin is absent), `verification-before-completion` and a `code-review` pass on their own diff. Test mechanics are picked by the localisation ladder, never by label. Decision points walk the decision ladder — acceptance criteria → repo precedent → smallest blast radius → human gate — and stop at the first rung that answers the question. No panel, no vote; `mattpocock-skills:grilling` is forbidden inside a worker (it waits on a user who is not there) and lives in `super-board lint` instead. `mattpocock-skills:code-review` runs once against the worker's own diff before the final commit. See `references/decision-policy.md` for the skill map, the ladder, the human gates, and the `--- decision ---` commit trailer.
+- **Workers MUST use the required skills and inline checks.** Apply the readiness report from
+  `super-board-skills-ready.py`. It resolves label routing or a `Skills:` override,
+  plus the lane's required reviews and evidence checks. Follow the decision ladder in
+  [decision policy](references/decision-policy.md) and route decisions requiring human input
+  through the human gate.
+
 
 ## Worker preamble
 
@@ -257,7 +262,7 @@ Check `git diff --shortstat origin/<base>...HEAD` (minus excluded files) before 
 change grows past the cap mid-build, **stop — do not push on**. Commit and push what you have on
 the branch, leave the PR as a draft, and post a PR comment proposing the split: the vertical
 slices (each thin end to end, under the cap, with its own ACs), which slice this PR keeps, and
-`/to-tickets` as the way to file the rest. Then move the card to Blocked with `❓` ("too big —
+which slices the Owner should file separately. Then move the card to Blocked with `❓` ("too big —
 split proposed in PR #<P>", `block-template.md`). Never pad past the cap to "finish" the ticket.
 
 ### Lifecycle (Builder, rebuild)

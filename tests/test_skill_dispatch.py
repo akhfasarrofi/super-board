@@ -13,7 +13,8 @@ import unittest
 
 KIT = Path(os.environ.get('SB_TEST_PACK', Path(__file__).resolve().parents[1]))
 NAMES = ['super-board','super-build','super-qa','super-review','super-collect','visual','git-sync','ui-refine-loop','pr-security-review',
-         'tdd','implement','codebase-design','code-review','diagnosing-bugs','verification-before-completion','testing-strategy']
+         'test-driven-development','incremental-implementation','api-and-interface-design','code-review-and-quality','debugging-and-error-recovery','git-workflow-and-versioning','documentation-and-adrs',
+         'spec-driven-development','planning-and-task-breakdown']
 
 class Dispatch(unittest.TestCase):
     def setUp(self):
@@ -103,11 +104,12 @@ output.write_text(json.dumps(result))
         host=[c for c in self.calls() if c['tool']=='codex']
         self.assertEqual(len(host),3)
         self.assertTrue(all('Resolved skill report:' in c['prompt'] for c in host))
+        self.assertTrue(all('blockers: "Owner".' in c['prompt'] for c in host))
         self.preserved()
 
     def test_removed_skill_after_wave_check_halts_before_worker(self):
         self.full()
-        self.env['REMOVE_AFTER_GRADE']=str(self.root/'.agents/skills/code-review/SKILL.md')
+        self.env['REMOVE_AFTER_GRADE']=str(self.root/'.agents/skills/code-review-and-quality/SKILL.md')
         result=self.invoke('super-board-codex-wave.sh','--config',str(self.config),'--cards','[{"number":1,"status":"Ready","body":""}]','--codex')
         self.assertEqual(result.returncode,10,result.stderr)
         calls=[c for c in self.calls() if c['tool']=='codex']
@@ -222,14 +224,15 @@ dispatch_lane build 1
         config_dir = self.state / 'configs'; config_dir.mkdir()
         (config_dir / 'fixture.json').write_text(json.dumps(dict(project=dict(owner='fixture',number=1),
             base_branch='main',worker_backend='claude-p',max_workers=3,bot_identity='bot',
-            verify_commands=['git diff --check'],tick_seconds=1)))
+            verify_commands=['git diff --check'],tick_seconds=1,owner_display_name='  Release Lead  ')))
         self.tool('pgrep', 'import sys; sys.exit(1)')
         self.env['ROOT_FIXTURE'] = str(self.root)
-        self.tool('claude', """import json,os,signal,time
+        self.tool('claude', """import json,os,signal,sys,time
 from pathlib import Path
 root=Path(os.environ['ROOT_FIXTURE'])
 (root/'owned.pid').write_text(str(os.getpid()))
-(root/'.claude/skills/diagnosing-bugs/SKILL.md').unlink()
+(root/'owned.prompt').write_text(sys.argv[-1])
+(root/'.claude/skills/debugging-and-error-recovery/SKILL.md').unlink()
 (root/'owned.started').write_text('started')
 def stop(*args):
     (root/'owned.stopped').write_text('stopped')
@@ -270,26 +273,51 @@ else:sys.exit('unexpected gh call: '+str(args))
         while not (self.root/'owned.stopped').exists() and __import__('time').monotonic()<deadline:
             __import__('time').sleep(.02)
         self.assertTrue((self.root/'owned.stopped').exists())
+        self.assertIn('blockers: "Release Lead".', (self.root/'owned.prompt').read_text())
         self.assertIsNone(unrelated.poll())
         self.assertTrue((self.state/'inflight/1').is_file())
         self.assertEqual((self.state/'approval.json').read_text(),'{"human":"existing"}')
         self.assertEqual((self.state/'inflight/99').read_text(),f'PID={unrelated.pid}\nLANE=review\n')
         self.assertFalse(any(c['args'][:3]==['issue','edit','2'] for c in self.calls()))
 
-    def test_setup_fix_reports_missing_even_after_successful_installer(self):
-        (self.root/'skills-lock.json').write_text('{"mattpocock/skills":true}')
-        for command,extra in [('check',[]),('fix',['--no-helpers']),('fix',[])]:
-            result=subprocess.run([sys.executable,str(KIT/'scripts/super-board-setup.py'),command,'--root',str(self.root),'--pack',str(KIT),'--home',str(self.home),*extra],env=self.env,text=True,capture_output=True)
-            self.assertEqual(result.returncode,1,result.stderr)
-            output=json.loads(result.stdout)
-            self.assertFalse(output['helper_skills']);self.assertFalse(output['green'])
-            self.assertTrue(any(e['status']=='missing' for e in output['helper_readiness']['entries']))
-            self.assertNotIn("Matt Pocock's coding skills added",output.get('fixed',[]))
-        npx=[c['args'] for c in self.calls() if c['tool']=='npx']
-        # One `fix` without --no-helpers: Matt Pocock's pack, then the optional security-audit.
-        self.assertEqual(len(npx),2,npx)
-        self.assertIn('mattpocock/skills',npx[0])
-        self.assertEqual(npx[1][npx[1].index('add'):],['add','cloudflare/security-audit-skill','--skill','security-audit','-a','claude-code','-y'])
+    def test_setup_fix_installs_missing_addy_skills_from_upstream(self):
+        cmd = [sys.executable, str(KIT/'scripts/super-board-setup.py')]
+        args = ['--root', str(self.root), '--pack', str(KIT), '--home', str(self.home), '--host', 'codex']
+        (self.root/'skills-lock.json').write_text('{"cloudflare/security-audit-skill":true}')
+        before = subprocess.run([*cmd, 'check', *args], env=self.env, text=True, capture_output=True)
+        self.assertEqual(before.returncode, 1, before.stderr)
+        self.assertFalse(json.loads(before.stdout)['helper_skills'])
+        for flags in (['--no-helpers'], []):
+            result = subprocess.run([*cmd, 'fix', *args, *flags], env=self.env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertFalse(json.loads(result.stdout)['helper_skills'])
+        self.assertEqual(len([c for c in self.calls() if c['tool'] == 'npx']), 1)
+
+        self.tool('npx', """import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open(os.environ['CALL_LOG'], 'a') as f:
+    f.write(json.dumps({'tool': 'npx', 'args': args}) + '\\n')
+assert args[:5] == ['-y', 'skills@latest', 'add', 'addyosmani/agent-skills', '--skill']
+assert args[-5:] == ['-a', 'claude-code', 'codex', 'opencode', '-y']
+for name in args[5:-5]:
+    skill = Path('.agents/skills') / name / 'SKILL.md'
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.write_text('upstream fixture')
+""")
+        for _ in range(2):
+            result = subprocess.run([*cmd, 'fix', *args], env=self.env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            output = json.loads(result.stdout)
+            self.assertTrue(output['green'])
+        calls = [c['args'] for c in self.calls() if c['tool'] == 'npx']
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(set(calls[-1][5:-5]), set(NAMES[9:]))
+        for name in ('verification-before-completion', 'testing-strategy'):
+            entry = next(e for e in output['helper_readiness']['entries'] if e['name'] == name and e['requirement'] == 'required')
+            self.assertEqual(entry['status'], 'fallback')
+        for name in NAMES[9:]:
+            self.assertEqual((self.root/'.agents/skills'/name/'SKILL.md').read_text(), 'upstream fixture')
 
     def test_setup_security_audit_is_optional_and_lock_detected(self):
         self.full('claude')

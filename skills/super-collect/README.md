@@ -1,8 +1,8 @@
 # /super-collect
 
-Finds problems in one project, checks each one, and writes one findings doc. Matt Pocock's
-`/to-spec` turns that doc into a spec and `/to-tickets` turns the spec into tickets. Then 1–5
-tickets go to `/implement-spec`; 6+ go to the super-board Backlog. See [routing](../../docs/super-board/routing.md).
+Finds problems in one project, checks each one, and writes one findings doc. Addy Osmani's
+`agent-skills:spec-driven-development` turns that doc into a spec and `agent-skills:planning-and-task-breakdown` turns the spec into tickets. Then 1–5
+tickets go to `agent-skills:incremental-implementation`; 6+ go to the super-board Backlog. See [routing](../../docs/super-board/routing.md).
 
 ## What It Does
 
@@ -16,7 +16,7 @@ tickets go to `/implement-spec`; 6+ go to the super-board Backlog. See [routing]
   fetchers print `{"status":"unavailable","error":…}` and exit 2.
 - Writes the findings doc to `docs/super-board/findings/collect-<YYYY-MM-DD>.md`, grouped by
   root cause (`scripts/collect_handoff.py`).
-- No `/to-spec` or `/to-tickets` installed, or `--direct`: files each finding through
+- No `agent-skills:spec-driven-development` or `agent-skills:planning-and-task-breakdown` installed, or `--direct`: files each finding through
   `super-qa-file-bug.sh` and `super-review-file-refactor.sh`, always into the holding column,
   and says why. Nothing reaches `Ready` until `super-board lint` says so.
 
@@ -28,7 +28,7 @@ tickets go to `/implement-spec`; 6+ go to the super-board Backlog. See [routing]
 | `/super-collect sentry` | one source (or several) |
 | `--since 30d` / `--since 2026-09-01` | window, default 14 days |
 | `--yes` | write and file without the confirm step |
-| `--direct` | skip `/to-spec` and `/to-tickets`; file straight into Backlog |
+| `--direct` | skip `agent-skills:spec-driven-development` and `agent-skills:planning-and-task-breakdown`; file straight into Backlog |
 
 Dry-run is the default: you see the findings doc and the route, then confirm.
 

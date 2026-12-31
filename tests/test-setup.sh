@@ -41,6 +41,16 @@ for helper in super-board-approval.py super-board-github-read.py super-board-pro
   echo "$OUT" | q '.missing == []' || fail "repair must leave no missing scripts: $OUT"
 done
 
+# Resolve the display label independently of the GitHub Project login.
+printf '%s\n' '{"project":{"owner":"fixture-org"},"owner_display_name":"  Project Lead  "}' > "$WORK/owner.json"
+python3 "$SETUP" owner-name --config "$WORK/owner.json" | q '.owner_display_name == "Project Lead"' \
+  || fail "custom display name should be trimmed"
+for config in '{}' '{"owner_display_name":"  "}' '{"owner_display_name":42}' '{"owner_display_name":null}'; do
+  printf '%s\n' "$config" > "$WORK/owner.json"
+  python3 "$SETUP" owner-name --config "$WORK/owner.json" | q '.owner_display_name == "Owner"' \
+    || fail "missing or unusable display name should default to Owner"
+done
+
 # 2 — upgrade: an older super-board (VERSION 1.8.2, removed skill folders, a qa-only
 #     config with Skipped, old collect keys, telegram) is detected and upgraded with
 #     no question, backed up first, and listed as "Upgraded for you".
@@ -91,8 +101,8 @@ for t in git apt-get dnf; do p=$(command -v "$t" || true); [ -n "$p" ] && ln -sf
 OUT=$(PATH="$NOBIN" "$(command -v python3)" "$SETUP" check --root "$T" || true)
 echo "$OUT" | q '.needs | map(.name) | index("gh")' || fail "missing gh should be in needs: $OUT"
 case "$(uname)" in Darwin) echo "$OUT" | q '.needs[] | select(.name == "gh") | .command == "brew install gh"' || fail "mac command should be brew: $OUT" ;; esac
-echo "$OUT" | q '.needs[] | select(.name == "node") | .command | test("skills@latest add mattpocock/skills")' \
-  || fail "the node command should also add Matt Pocock's skills: $OUT"
+echo "$OUT" | q '.needs[] | select(.name == "node") | .command | (contains("skills@latest add cloudflare/security-audit-skill") and contains("skills@latest add addyosmani/agent-skills"))' \
+  || fail "the node command should fetch the missing Addy skills and the optional security audit: $OUT"
 
 # 5 — board names from package.json / README; an empty folder falls back to its name.
 T="$WORK/ledgerly"; mkdir -p "$T"

@@ -14,7 +14,7 @@ contract is "put each question to them and wait." A worker either stalled on
 it or answered its own questions, which is inline reasoning wearing a costume.
 Ticket ambiguity is now caught upstream, where a human is actually present:
 `super-board lint` routes vague and multi-interpretation issues through
-`mattpocock-skills:grilling` before the loop ever starts. See `../../super-board/references/lint.md`.
+the Owner before the loop ever starts. See `../../super-board/references/lint.md`.
 
 ## Skill map
 
@@ -23,39 +23,28 @@ column is the skill to invoke.
 
 | Intent | Skill |
 | --- | --- |
-| Which skill / flow fits this situation | `mattpocock-skills:ask-matt` |
-| Build a feature or fix a bug test-first | `mattpocock-skills:tdd` |
-| Deliver a ticket against a spec or acceptance criteria | `mattpocock-skills:implement` |
-| Root-cause a hard bug or perf regression | `mattpocock-skills:diagnosing-bugs` |
-| Review a diff before approving it | `mattpocock-skills:code-review` |
-| Turn a settled discussion into a spec | `mattpocock-skills:to-spec` |
-| Break a spec into tracer-bullet tickets | `mattpocock-skills:to-tickets` |
-| Design a module interface / find deepening opportunities | `mattpocock-skills:codebase-design` |
-| Pin domain terminology or record an ADR | `mattpocock-skills:domain-modeling` |
-| Resolve an in-progress merge/rebase conflict | `mattpocock-skills:resolving-merge-conflicts` |
+| Build a feature or fix a bug test-first | `agent-skills:test-driven-development` |
+| Deliver a ticket against a spec or acceptance criteria | `agent-skills:incremental-implementation` |
+| Root-cause a hard bug or perf regression | `agent-skills:debugging-and-error-recovery` |
+| Review a diff before approving it | `agent-skills:code-review-and-quality` |
+| Design a module interface / find deepening opportunities | `agent-skills:api-and-interface-design` |
+| Pin domain terminology or record an ADR | `agent-skills:documentation-and-adrs` |
+| Resolve an in-progress merge/rebase conflict | `agent-skills:git-workflow-and-versioning` |
 | Prove a claim before calling work done | `verification-before-completion` |
 | Decide *which kind* of test a change needs | `testing-strategy` |
 | Write a unit or integration test (TS/JS) | `vitest` |
 | Write a browser e2e spec | `playwright-best-practices` |
 
-The last four have no equivalent in the Matt Pocock pack and are kept as-is.
-Everything else routes through `mattpocock-skills:*`.
+Verification and coverage are inline policies. The readiness report points to them as fallbacks.
+The Addy helpers are installed from the local pack and resolved by `super-board-skills-ready.py`.
 
-**Interactive-only, never inside a worker.** These need a human at the keyboard
-and belong to the `lint` verb, not to a lane:
+Keep attended planning and clarification in `super-collect` or `super-board lint`.
+Readiness rejects known interactive helpers. Inspect any custom helper before
+using it. If it requires human input or approval, use the human gate.
 
-| Intent | Skill | Runs in |
-| --- | --- | --- |
-| Stress-test a vague or ambiguous ticket | `mattpocock-skills:grilling` | `super-board lint` |
-| Feature ticket with undefined UX | `shape` | `super-board lint` |
-| Copy / microcopy / error-message wording | `clarify` | `super-board lint` |
+## Test localisation ladder
 
-If a worker reaches for one of these, that is the signal the ticket should have
-been caught by `lint`. Take the human gate instead — see below.
-
-**Testing is three layers, not one skill.** They answer different questions:
-
-- **Discipline** — `mattpocock-skills:tdd`. Seams, red-green order, assertion
+- **Discipline** — `agent-skills:test-driven-development`. Seams, red-green order, assertion
   anti-patterns. Deliberately agnostic about the *kind* of test, which is why
   it is not enough alone.
 - **Placement** — the localisation ladder. Walk down and stop at the first rung
@@ -66,8 +55,11 @@ been caught by `lint`. Take the human gate instead — see below.
 - **Mechanics** — the repo decides the library, so read `package.json`. TS/JS
   unit and integration → `vitest`. Browser e2e → `playwright-best-practices`.
 
-`testing-strategy` informs *coverage* (what a component type is worth testing,
-what to skip) — it does not decide placement.
+Choose coverage from the changed behavior and risk. Map each acceptance
+criterion to an observable assertion. Cover the normal path and credible
+edge or failure paths. Focus on boundaries such as validation, persistence,
+authorization, and browser behavior where the change affects them. Reuse
+sufficient existing coverage and skip assertions about implementation details.
 
 Two gates before a test counts as done: it must go **red for the right reason**
 against the unfixed code (a timeout or missing selector means you pinned the
@@ -92,14 +84,14 @@ The type labels below are the ones this system already files: `super-qa` stamps
 
 | Type label | Skills the worker loads |
 | --- | --- |
-| `bug` | `mattpocock-skills:diagnosing-bugs` → `mattpocock-skills:tdd` |
-| `feature` | `mattpocock-skills:implement` → `mattpocock-skills:tdd` → `mattpocock-skills:codebase-design` |
-| `ux` | `mattpocock-skills:implement` → `mattpocock-skills:tdd` |
-| `refactor` | `mattpocock-skills:codebase-design` → `mattpocock-skills:tdd` |
-| `tech-debt` | `mattpocock-skills:codebase-design` → `mattpocock-skills:tdd` |
-| `tests` | `mattpocock-skills:tdd` (no product code — mechanics only) |
-| `docs` | none of the above; **skip `tdd`** — there is no behaviour to pin |
-| *(no type label)* | `mattpocock-skills:tdd` |
+| `bug` | `agent-skills:debugging-and-error-recovery` → `agent-skills:test-driven-development` |
+| `feature` | `agent-skills:incremental-implementation` → `agent-skills:test-driven-development` → `agent-skills:api-and-interface-design` |
+| `ux` | `agent-skills:incremental-implementation` → `agent-skills:test-driven-development` |
+| `refactor` | `agent-skills:api-and-interface-design` → `agent-skills:test-driven-development` |
+| `tech-debt` | `agent-skills:api-and-interface-design` → `agent-skills:test-driven-development` |
+| `tests` | `agent-skills:test-driven-development` (no product code — mechanics only) |
+| `docs` | none of the above; **skip `test-driven-development`** — there is no behaviour to pin |
+| *(no type label)* | `agent-skills:test-driven-development` |
 
 Order matters where it is listed: diagnose before you write the red test, and
 implement against the spec before you reach for design vocabulary.
@@ -108,8 +100,8 @@ implement against the spec before you reach for design vocabulary.
 
 - `ponytail:ponytail` (full) — after you understand the problem, before you
   write any code, whatever the label. See "Simplest solution first" below.
-- `verification-before-completion` — before the final commit, no exceptions.
-- `mattpocock-skills:code-review` — once against your own diff, merge-base as
+- [Verify acceptance criteria](#verify-acceptance-criteria) before the final commit.
+- `agent-skills:code-review-and-quality` — once against your own diff, merge-base as
   the fixed point. See "The decision ladder" above.
 
 **On top of the row, when the situation calls for it:**
@@ -117,9 +109,9 @@ implement against the spec before you reach for design vocabulary.
 - `vitest` or `playwright-best-practices` — picked by walking the localisation
   ladder, never by label. A `ux` ticket whose defect reproduces in a pure
   function gets a unit test.
-- `testing-strategy` — when the issue leaves coverage scope open.
-- `mattpocock-skills:resolving-merge-conflicts` — on an in-progress conflict.
-- `mattpocock-skills:domain-modeling` — when the change names a concept the
+- [Choose test coverage](#test-localisation-ladder) when the issue leaves it open.
+- `agent-skills:git-workflow-and-versioning` — on an in-progress conflict.
+- `agent-skills:documentation-and-adrs` — when the change names a concept the
   domain glossary does not have.
 
 **Precedence.** An explicit `Skills:` line in the issue body wins outright — it
@@ -145,7 +137,7 @@ fails, apply this fallback and carry on:
 5. Mark a deliberate corner with a `ponytail:` comment naming its ceiling.
 
 Ponytail picks *how little* to write. It never overrides an acceptance
-criterion, the `tdd` red test, or the decision ladder below.
+criterion, the `test-driven-development` red test, or the decision ladder below.
 
 ## The decision ladder
 
@@ -174,12 +166,16 @@ bugs and mechanical refactors do not trigger a comparison. Recheck conditional h
 readiness before use. Record the choice in the existing decision trailer below.
 The comparison does not settle ambiguous product intent or waive any hard human gate.
 
-**One technical check is still mandatory before the final commit:** run
-`mattpocock-skills:code-review` against your own working diff, passing the
-merge-base as the fixed point (`git merge-base HEAD origin/<base>`). It never
-asks the user anything when the fixed point is supplied. Findings on its
-Standards axis are yours to fix before you commit; findings on its Spec axis
-that contradict the issue's acceptance criteria are a rung-4 human gate.
+## Verify acceptance criteria
+
+1. Read the issue and its linked spec. Compare each acceptance criterion with
+   the working diff from `git merge-base HEAD origin/<base>`. Identify the code
+   and test or runtime observation that proves it.
+2. Run the relevant checks on this revision. Record each command and outcome.
+   For manual checks record the environment and observation. Mark skipped,
+   failed, or inconclusive checks explicitly. A claim needs fresh evidence.
+3. Fix in-scope gaps and rerun affected checks. If an acceptance criterion
+   cannot be met within scope, use the existing human gate.
 
 ## Recording the decision
 
@@ -212,9 +208,8 @@ label the issue `human-gated`, leave the worktree intact, and exit non-zero when
   boundary — and the issue body does not explicitly authorise it.
 - The issue itself is unclear about what "fixed" means.
 - The fix is correct but would break a public contract or a downstream consumer.
-- `code-review`'s Spec axis says the diff does not implement the stated AC and
-  you cannot close the gap within the issue's scope.
-- You find yourself wanting `grilling`, `shape`, or `clarify` — the ticket
+- The acceptance check finds a gap you cannot close within the issue's scope.
+- You need the Owner to clarify intent — the ticket
   needed a human before the loop started.
 
 Halts here cost less than a regression in production. When the work so far is

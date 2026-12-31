@@ -7,8 +7,8 @@
 # Options (everything else that starts with "-" goes straight to install.sh):
 #   --target <dir>        project to install into (default: the current folder)
 #   --ref <tag|branch>    which version to fetch (default: the latest release)
-#   --no-helper-skills    skip `npx skills@latest add` for mattpocock/skills and
-#                         cloudflare/security-audit-skill
+#   --no-helper-skills    skip upstream helper skills and cloudflare/security-audit-skill
+#                         for this install
 #   -h, --help            show this help
 # Passed through to install.sh: --no-hooks, --protect-main, --hosts=<list>.
 #
@@ -29,15 +29,27 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() { sed -n '2,20p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' || true; }
 
-# Matt Pocock's skills count as present when the project's skills-lock.json
-# lists them, or two of their skills already sit in a skills folder Claude reads.
-helper_skills_present() {
-  local t="$1" d
-  if [ -f "$t/skills-lock.json" ] && grep -q 'mattpocock/skills' "$t/skills-lock.json" 2>/dev/null; then
+ADDY_SKILLS=(api-and-interface-design code-review-and-quality debugging-and-error-recovery
+             documentation-and-adrs git-workflow-and-versioning incremental-implementation
+             planning-and-task-breakdown spec-driven-development test-driven-development)
+
+addy_skills_present() {
+  local target="$1" resolver="$1/.claude/bin/super-board-skills-ready.py"
+  python3 "$resolver" --root "$target" --host claude --profile setup >/dev/null 2>&1 || return 1
+  # install.sh creates this entry for explicit, detected and configured Codex hosts.
+  if [ -f "$target/.codex/bin/super-board-skills-ready.py" ]; then
+    python3 "$resolver" --root "$target" --host codex --profile setup >/dev/null 2>&1
+  fi
+}
+
+# Match the install contract of refs that predate the Addy migration.
+matt_skills_present() {
+  local target="$1" dir
+  if [ -f "$target/skills-lock.json" ] && grep -q 'mattpocock/skills' "$target/skills-lock.json"; then
     return 0
   fi
-  for d in "$t/.claude/skills" "${HOME:-/nonexistent}/.claude/skills"; do
-    if [ -f "$d/grilling/SKILL.md" ] && [ -f "$d/tdd/SKILL.md" ]; then return 0; fi
+  for dir in "$target/.claude/skills" "${HOME:-/nonexistent}/.claude/skills"; do
+    if [ -f "$dir/grilling/SKILL.md" ] && [ -f "$dir/tdd/SKILL.md" ]; then return 0; fi
   done
   return 1
 }
@@ -168,16 +180,24 @@ except Exception: print("")' 2>/dev/null || true)"
       *" node "*) helper_note="skipped — 🔍 Checks will fix this" ;;
       *) helper_note="skipped (--no-helper-skills)" ;;
     esac
-  elif helper_skills_present "$target"; then
-    helper_note="already installed"
-  else
-    # stdin is this script when piped into bash, so give npx nothing to read. npx's
-    # own chatter goes to a log so the summary stays grouped.
-    if (cd "$target" && npx -y skills@latest add mattpocock/skills --skill '*' -a claude-code -y </dev/null >"$tmp/npx.log" 2>&1); then
+  elif [ -d "$src/vendor/agent-skills/skills" ]; then
+    helper_note="included in the installed pack"
+  elif grep -Fq 'add addyosmani/agent-skills' "$src/get.sh" 2>/dev/null; then
+    if addy_skills_present "$target"; then
+      helper_note="already installed"
+    elif (cd "$target" && npx -y skills@latest add addyosmani/agent-skills --skill "${ADDY_SKILLS[@]}" \
+          -a claude-code codex opencode -y </dev/null >"$tmp/npx-addy.log" 2>&1) && addy_skills_present "$target"; then
       helper_note="installed"
     else
-      helper_note="failed — 🔍 Checks retries it (or: npx skills@latest add mattpocock/skills)"
+      helper_note="failed — 🔍 Checks retries it"
     fi
+  elif matt_skills_present "$target"; then
+    helper_note="already installed"
+  elif (cd "$target" && npx -y skills@latest add mattpocock/skills --skill '*' -a claude-code -y \
+        </dev/null >"$tmp/npx-matt.log" 2>&1); then
+    helper_note="installed"
+  else
+    helper_note="failed — 🔍 Checks retries it"
   fi
 
   # --- security-audit (Cloudflare, standalone, run on demand) ------------

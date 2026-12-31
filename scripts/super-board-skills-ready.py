@@ -3,7 +3,7 @@
 
 --cards accepts an array file or stdin (-). --hydrate fills absent issue bodies via
 our guarded GitHub reader before resolution. --profile setup checks the pack and
-unconditional helper union. --home and --catalog isolate authoritative inventories.
+all nine Addy helpers. --home and --catalog isolate authoritative inventories.
 No directory, lockfile, or plugin cache is evidence of an available skill.
 """
 from __future__ import annotations
@@ -18,32 +18,52 @@ import sys
 
 POLICY = 'skills/super-build/references/decision-policy.md'
 REGISTRY = {
-    'build_rows': [(['bug'], ['mattpocock-skills:diagnosing-bugs', 'mattpocock-skills:tdd']),
-                   (['feature'], ['mattpocock-skills:implement', 'mattpocock-skills:tdd', 'mattpocock-skills:codebase-design']),
-                   (['ux'], ['mattpocock-skills:implement', 'mattpocock-skills:tdd']),
-                   (['refactor', 'tech-debt'], ['mattpocock-skills:codebase-design', 'mattpocock-skills:tdd']),
-                   (['tests'], ['mattpocock-skills:tdd']), (['docs'], [])],
-    'default': ['mattpocock-skills:tdd'],
+    'build_rows': [(['bug'], ['agent-skills:debugging-and-error-recovery', 'agent-skills:test-driven-development']),
+                   (['feature'], ['agent-skills:incremental-implementation', 'agent-skills:test-driven-development', 'agent-skills:api-and-interface-design']),
+                   (['ux'], ['agent-skills:incremental-implementation', 'agent-skills:test-driven-development']),
+                   (['refactor', 'tech-debt'], ['agent-skills:api-and-interface-design', 'agent-skills:test-driven-development']),
+                   (['tests'], ['agent-skills:test-driven-development']), (['docs'], [])],
+    'default': ['agent-skills:test-driven-development'],
     'boundaries': {
-        'build': ['ponytail:ponytail', 'verification-before-completion', 'mattpocock-skills:code-review'],
-        'qa': ['mattpocock-skills:tdd', 'mattpocock-skills:diagnosing-bugs', 'verification-before-completion',
-               'testing-strategy', 'mattpocock-skills:code-review', 'pr-security-review'],
-        'review': ['mattpocock-skills:code-review', 'mattpocock-skills:codebase-design']},
+        'build': ['ponytail:ponytail', 'verification-before-completion', 'agent-skills:code-review-and-quality'],
+        'qa': ['agent-skills:test-driven-development', 'agent-skills:debugging-and-error-recovery', 'verification-before-completion',
+               'testing-strategy', 'agent-skills:code-review-and-quality', 'pr-security-review'],
+        'review': ['agent-skills:code-review-and-quality', 'agent-skills:api-and-interface-design']},
     'conditional': {
         'build': ['vitest', 'playwright-best-practices', 'testing-strategy',
-                  'mattpocock-skills:resolving-merge-conflicts', 'mattpocock-skills:domain-modeling'],
-        'qa': ['mattpocock-skills:ask-matt', 'vitest', 'playwright-best-practices'], 'review': []},
+                  'agent-skills:git-workflow-and-versioning', 'agent-skills:documentation-and-adrs'],
+        'qa': ['vitest', 'playwright-best-practices'], 'review': []},
     'optional': {'build': [], 'qa': ['security-audit'], 'review': ['ponytail:ponytail-review']},
-    'aliases': {'mattpocock-skills': ['diagnosing-bugs', 'tdd', 'implement', 'codebase-design', 'code-review',
-                                   'resolving-merge-conflicts', 'domain-modeling', 'ask-matt', 'to-spec', 'to-tickets', 'implement-spec', 'improve-codebase-architecture'],
+    'aliases': {'agent-skills': [
+                    'debugging-and-error-recovery', 'test-driven-development', 'incremental-implementation',
+                    'api-and-interface-design', 'code-review-and-quality', 'git-workflow-and-versioning',
+                    'documentation-and-adrs', 'spec-driven-development', 'planning-and-task-breakdown'],
                 'ponytail': ['ponytail', 'ponytail-review']},
-    'fallbacks': {'ponytail:ponytail': {'id': 'simplest-solution-first', 'source': POLICY + '#simplest-solution-first'},
+    'fallbacks': {
+        'verification-before-completion': {'id': 'verify-acceptance-criteria', 'source': POLICY + '#verify-acceptance-criteria'},
+        'testing-strategy': {'id': 'test-localisation-ladder', 'source': POLICY + '#test-localisation-ladder'},
+        'ponytail:ponytail': {'id': 'simplest-solution-first', 'source': POLICY + '#simplest-solution-first'},
                   'ponytail:ponytail-review': {'id': 'over-engineering-ladder', 'source': 'skills/super-review/SKILL.md#over-engineering'}},
 }
 CORE = ['super-board', 'super-build', 'super-qa', 'super-review', 'super-collect', 'visual', 'git-sync', 'ui-refine-loop', 'pr-security-review']
 LANES = ['build', 'qa', 'review']
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._-]*(?::[a-zA-Z0-9][a-zA-Z0-9._-]*)?\Z')
-INTERACTIVE = {'grilling', 'shape', 'clarify', 'mattpocock-skills:grilling', 'mattpocock-skills:shape', 'mattpocock-skills:clarify'}
+# Existing cards may still spell these seven helpers with their old names.
+LEGACY_ADDY_NAMES = {
+    'diagnosing-bugs': 'debugging-and-error-recovery',
+    'tdd': 'test-driven-development',
+    'implement': 'incremental-implementation',
+    'codebase-design': 'api-and-interface-design',
+    'code-review': 'code-review-and-quality',
+    'resolving-merge-conflicts': 'git-workflow-and-versioning',
+    'domain-modeling': 'documentation-and-adrs',
+}
+INTERACTIVE = {
+    'grilling', 'shape', 'clarify', 'ask-matt', 'to-spec', 'to-tickets', 'implement-spec',
+    'improve-codebase-architecture', 'spec-driven-development', 'planning-and-task-breakdown',
+    'idea-refine', 'interview-me', 'using-agent-skills', 'source-driven-development',
+    'code-simplification', 'doubt-driven-development', 'context-engineering', 'security-and-hardening',
+}
 
 
 def valid_name(name):
@@ -53,8 +73,10 @@ def valid_name(name):
 
 
 def worker_name(name):
-    valid_name(name)
-    if name in INTERACTIVE:
+    name = canonical(valid_name(name))
+    namespace, _, skill = name.rpartition(':')
+    if (skill in INTERACTIVE or namespace == 'mattpocock-skills'
+            or namespace == 'agent-skills' and skill not in REGISTRY['aliases']['agent-skills']):
         raise ValueError('interactive/prohibited worker skill: ' + name)
     return name
 
@@ -118,7 +140,10 @@ def remaining(card, lane=None):
 
 
 def canonical(name):
-    if ':' not in name:
+    namespace, _, bare = name.rpartition(':')
+    if namespace in ('', 'mattpocock-skills') and bare in LEGACY_ADDY_NAMES:
+        return 'agent-skills:' + LEGACY_ADDY_NAMES[bare]
+    if not namespace:
         for namespace, names in REGISTRY['aliases'].items():
             if name in names:
                 return namespace + ':' + name
@@ -151,8 +176,6 @@ def requirements(card, lane=None, require=()):
         grouped = {}
         for name, requirement, origin in rows:
             name = canonical(name)
-            if current == 'review' and name == 'mattpocock-skills:improve-codebase-architecture':
-                raise ValueError('prohibited Review worker skill: ' + name)
             if name not in grouped:
                 grouped[name] = [requirement, origin]
             else:
@@ -402,6 +425,8 @@ def report(root, host, cards=None, profile=None, lane=None, require=(), home=Non
         chain = list(requirements(card, lane, require))
         if profile:
             chain += [('setup', name, 'required', 'boundary: setup nine-skill installation') for name in CORE]
+            chain += [('setup', 'agent-skills:' + name, 'required', 'upstream: addyosmani/agent-skills')
+                      for name in REGISTRY['aliases']['agent-skills']]
             for _, names in REGISTRY['build_rows']:
                 chain += [('build', name, 'required', 'label: ' + POLICY) for name in names]
         seen = set()
@@ -409,7 +434,8 @@ def report(root, host, cards=None, profile=None, lane=None, require=(), home=Non
             if (current, name) in seen:
                 continue
             seen.add((current, name))
-            path, visible = inventory.resolve(name) if requirement != 'conditional' else (None, None)
+            inline = name in {'verification-before-completion', 'testing-strategy'}
+            path, visible = inventory.resolve(name) if requirement != 'conditional' and not inline else (None, None)
             fallback = REGISTRY['fallbacks'].get(name) if not path and requirement != 'conditional' else None
             status = 'resolved' if path else 'fallback' if fallback else 'skipped' if requirement != 'required' else 'missing'
             entries.append(dict(card=card['number'], lane=current, name=name, requirement=requirement, source=source,

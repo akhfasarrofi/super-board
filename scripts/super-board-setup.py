@@ -8,6 +8,7 @@ so step 1 (Checks) can say "Fixed for you" without asking anything.
     super-board-setup.py fix     [--root DIR] [--pack DIR] [--no-helpers] [--dry-run]
                                                                        apply every must-have, then re-check
     super-board-setup.py migrate-config <config.json> [--dry-run]     old config keys → v3 keys
+    super-board-setup.py owner-name --config C                       resolved display name for lane prompts
     super-board-setup.py names   [--root DIR]                          two board-name suggestions
     super-board-setup.py branch  [--root DIR]                          branches, deploy source, recommendation
     super-board-setup.py board-rank    --owner O                       the user's boards, best column match first
@@ -25,7 +26,7 @@ What `fix` does, with NO question (all of it backed up first to
   - migrates every .claude/super-board/configs/*.json to the v3 keys (migrate-config), and
     writes a missing top-level `host` from --host (check flags a host outside claude/codex/opencode)
   - `git init` when the folder is not a repo
-  - adds Matt Pocock's helper skills with npx when Node is present and they are missing
+  - adds missing Addy Osmani helpers and the optional Cloudflare security-audit when Node is present
 It never installs a system tool or signs in: those come back in `needs` with the exact
 command for this OS, for onboard to ask about.
 
@@ -79,7 +80,6 @@ BIN = ["super-board-project-verifier.py", "super-board-skills-ready.py", "super-
        "super-board-settings.py", "super-board-setup.py", "super-board-usage.sh", "super-board-pr-body.sh",
        "super-review-file-refactor.sh", "super-qa-file-bug.sh", "super-board-stop.sh"]
 WORKFLOWS = ["super-board-wave.js", "ui-refine-loop.js"]
-HELPERS_CMD = "npx -y skills@latest add mattpocock/skills --skill '*' -a claude-code -y"
 # Cloudflare's standalone whole-repo audit. Optional: installed by default, never
 # required by a lane, so a missing copy is a note, not a red check.
 SECURITY_AUDIT_CMD = "npx -y skills@latest add cloudflare/security-audit-skill --skill security-audit -a claude-code -y"
@@ -187,6 +187,16 @@ def helper_readiness(root, host="claude", home=None, catalog=None):
     except ValueError:
         result = {"ready": False, "entries": [], "error": process.stderr.strip()}
     return result
+
+
+def missing_addy_skills(readiness):
+    return sorted({entry["name"].split(":", 1)[1] for entry in readiness["entries"]
+                   if entry["status"] == "missing" and entry["name"].startswith("agent-skills:")})
+
+
+def addy_install_command(names):
+    return ["npx", "-y", "skills@latest", "add", "addyosmani/agent-skills", "--skill",
+            *names, "-a", "claude-code", "codex", "opencode", "-y"]
 
 
 def security_audit_present(root, readiness):
@@ -335,15 +345,18 @@ def check(root, pack, host="claude", home=None, catalog=None):
         older = True
     from_v = upgrade_rec.get("from") or (have_v if have_v and pack_version and vtuple(have_v) < vtuple(pack_version) else None)
     fam = os_family()
+    readiness = helper_readiness(root, host, home, catalog)
     needs = []
     for t in ("git", "gh", "jq", "node"):
         if not have(t if t != "node" else "npx"):
             why, cmds = TOOLS[t]
             cmd = cmds[fam]
             if t == "node":
-                cmd += " && " + HELPERS_CMD + " && " + SECURITY_AUDIT_CMD
+                missing_addy = missing_addy_skills(readiness)
+                if missing_addy:
+                    cmd += " && " + " ".join(addy_install_command(missing_addy))
+                cmd += " && " + SECURITY_AUDIT_CMD
             needs.append({"kind": "tool", "name": t, "why": why, "command": cmd})
-    readiness = helper_readiness(root, host, home, catalog)
     helpers = readiness["ready"]
     security_audit = security_audit_present(root, readiness)
     git = is_git_repo(root)
@@ -443,17 +456,17 @@ def fix(root, pack, helpers=True, dry=False, host="claude", home=None, catalog=N
             run(["git", "init", "-q"], cwd=root)
         fixed.append("git repo created (git init)")
 
-    if helpers and not before["helper_skills"] and have("npx"):
-        if not dry:
-            r = run(["bash", "-c", HELPERS_CMD], cwd=root, input="")
-            confirmed = helper_readiness(root, host, home, catalog)
-            if confirmed["ready"]:
-                fixed.append("worker skills re-resolved after helper installation")
-            else:
-                notes.append("helper install attempted; required skills remain unavailable: " +
-                             ", ".join(e["name"] for e in confirmed.get("entries", []) if e["status"] == "missing"))
+    missing_addy = missing_addy_skills(before["helper_readiness"])
+    if helpers and missing_addy and have("npx"):
+        if dry:
+            notes.append("would install missing Addy Osmani skills: " + ", ".join(missing_addy))
         else:
-            notes.append("would attempt helper installation, then re-resolve actual host-visible files")
+            run(addy_install_command(missing_addy), cwd=root, input="")
+            remaining = missing_addy_skills(helper_readiness(root, host, home, catalog))
+            if remaining:
+                notes.append("Addy install attempted; skills remain unavailable: " + ", ".join(remaining))
+            else:
+                fixed.append("Addy Osmani skills installed from upstream")
 
     if helpers and not before["security_audit"] and have("npx"):
         if not dry:
@@ -1022,6 +1035,15 @@ def main(argv):
             if not dry and changes:
                 write_json(path, new)
             return out({"config": path, "changes": changes, "written": bool(changes and not dry)})
+        if cmd == "owner-name":
+            path = flag(rest, "--config")
+            if not path:
+                return 64
+            config = load_json(path)
+            if not isinstance(config, dict):
+                raise ValueError("owner-name needs a readable JSON config object")
+            name = config.get("owner_display_name")
+            return out({"owner_display_name": (name.strip() if isinstance(name, str) else "") or "Owner"})
         if cmd == "names":
             return out(names(root))
         if cmd == "branch":

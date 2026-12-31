@@ -10,15 +10,13 @@ Invoked as `/super-board onboard` (get.sh / install.sh) or `/super-board:super-b
 
 Checks use `.claude/bin/super-board-skills-ready.py --profile setup --host
 <claude|codex>` and show `helper_readiness`: exact files, declared fallbacks,
-optional skips and missing names. Setup checks the unconditional union; a
-selected card may need fewer helpers. Node or `skills-lock.json` never proves
-readiness. `check` and dispatch install nothing. Explicit `fix` retains helper
-installation, then re-resolves actual files; an installer exit of zero alone is
+optional skips and missing names. Setup checks the unconditional worker requirements plus the Addy helpers used for attended planning and conditional routes. Each card checks only its lane requirements. Node or `skills-lock.json` never proves
+readiness. `check` and dispatch install nothing. Explicit `fix` installs missing Addy skills from `addyosmani/agent-skills` via `npx skills`, then re-resolves actual files; an installer exit of zero alone is
 not success. `--no-helpers` suppresses that repair attempt, not missing evidence.
 Cloudflare's `security-audit` is an optional QA entry (no lane runs it): when `security_audit` is false,
 `fix` runs `npx -y skills@latest add cloudflare/security-audit-skill --skill security-audit`
 (same `--no-helpers` rule); `skills-lock.json` listing it, or a resolved file, skips that.
-A failed download is a note, never a red check. The bundled `pr-security-review` is a pack
+A failed security-audit download is a note. The bundled `pr-security-review` is a pack
 skill: install.sh ships it and the QA lane requires it.
 A host plugin inventory may be supplied with `--catalog <active-skills.json>`;
 only enabled entries applying to this project count.
@@ -157,7 +155,7 @@ Write it atomically (temp file + rename) after every answer. A halt never loses 
    │    Fixes with NO question, backed up first to .claude/super-board/backup/<ts>/:
    │    skills, .claude/bin scripts, workflows, guard hooks + settings.json entries (runs the
    │    pack's install.sh), removes old skill folders (super-refine, cleanup-wt, arch-loop),
-   │    migrates every config to the v3 keys, git init, Matt Pocock's helper skills and
+   │    migrates every config to the v3 keys, git init, fetches missing Addy Osmani helpers and
    │    Cloudflare's optional security-audit skill (Node present).
    ├─ Print its list exactly, one ✓ per line:
    │      ⏺ Fixed for you:
@@ -171,7 +169,7 @@ Write it atomically (temp file + rename) after every answer. A halt never loses 
    │    Code's permission prompt IS the question. No AskUserQuestion.
    │      Needs your machine: Node.js isn't installed. It's needed for the helper installer; actual coding
    │      skills (tests, code review, debugging) the board uses.
-   │      → Bash(brew install node && npx -y skills@latest add mattpocock/skills … && npx -y skills@latest add cloudflare/security-audit-skill …)
+   │      → Bash(brew install node && npx -y skills@latest add addyosmani/agent-skills …)
    │    The command is per OS (brew / apt / dnf / winget) and comes from the script.
    │    Declined: node → report exact missing skills and keep readiness red; existing resolved
    │    helpers still count, but missing required helpers halt dispatch;

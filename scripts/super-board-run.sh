@@ -73,6 +73,7 @@ if [ "$VARIANT" != "full" ]; then
   echo "config still says variant \"$VARIANT\" — removed in v3.0.0. Run /super-board onboard to upgrade." >&2
   exit 65
 fi
+OWNER_DISPLAY_NAME_JSON=$(python3 "$(dirname "$SB_GITHUB_READ")/super-board-setup.py" owner-name --config "$CONFIG_PATH" | jq -ce '.owner_display_name') || exit 64
 PROJECT_OWNER=$(jq -r '.project.owner' "$CONFIG_PATH")
 PROJECT_NUMBER=$(jq -r '.project.number' "$CONFIG_PATH")
 BASE_BRANCH=$(jq -r '.base_branch // "main"' "$CONFIG_PATH")
@@ -339,7 +340,7 @@ dispatch_lane() {
     review) prompt="Run super-review on issue #${issue} for super-board run. Read .claude/skills/super-board/references/run.md → Reviewer lifecycle. Config: ${CONFIG_PATH}." ;;
     *) log "unknown lane: $lane"; return 1 ;;
   esac
-  prompt="First operation: run .claude/bin/super-board-skills-ready.py --root '$PWD' --host claude --cards - --lane '$lane' --hydrate with $card as stdin. Halt on exit 10 before worktree creation or lifecycle writes; preserve claims and approval evidence. Load resolved paths and only declared fallbacks; recheck conditionals with --require before activation. $prompt"
+  prompt="First operation: run .claude/bin/super-board-skills-ready.py --root '$PWD' --host claude --cards - --lane '$lane' --hydrate with $card as stdin. Halt on exit 10 before worktree creation or lifecycle writes; preserve claims and approval evidence. Load resolved paths and only declared fallbacks; recheck conditionals with --require before activation. Use the board human gate for any helper that requires human input or approval. Use this JSON string as the display name for owner placeholders in reports and blockers: ${OWNER_DISPLAY_NAME_JSON:-\"Owner\"}. $prompt"
   # Worker output goes to a per-worker log, not /dev/null (issue #13). Redirect at the
   # `claude` invocation itself — no wrapping subshell, no `exec` — so the wire to the
   # file survives and `$!` names the worker process rather than a bash stub.

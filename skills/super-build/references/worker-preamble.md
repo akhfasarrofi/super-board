@@ -17,10 +17,8 @@ on missing requirements and recheck each conditional helper before use.
       commit trailer (format in `decision-policy.md`) and in the session output.
    4. **Human gate** — the fork is not yours to make. See rule 3 below.
 
-   There is no advisor panel and no vote. `mattpocock-skills:grilling` is
-   **forbidden inside a worker** — its contract is to ask the user and wait, which
-   this run cannot do. Ambiguous tickets are `super-board lint`'s job, upstream of
-   this loop; if you want to grill the ticket, that is a rule-3 human gate.
+   Resolve ambiguous tickets in attended `super-board lint`. In a lane,
+   route decisions requiring the Owner through the rule-3 human gate.
 
 2. **NEVER call `AskUserQuestion`. NEVER block waiting for the user.**
 
@@ -30,40 +28,17 @@ on missing requirements and recheck each conditional helper before use.
    - Exit non-zero.
    - The orchestrator will detect this in the log, add the `human-gated` label to the issue, and notify the user.
 
-4. **Skill selection.** Resolve in this order, and stop at the first that applies.
+4. **Skill selection.** Use the Build chain from the readiness report.
+   The gate applies the issue's `Skills:` override or its type-label route,
+   then adds the required checks. Read the report's `resolved_path` files
+   and apply its declared fallbacks before editing. The
+   [decision policy](decision-policy.md) defines the route and inline checks.
 
-   **a. An explicit `Skills:` line in the issue body wins outright.** It replaces
-   the label row below; it does not extend it. Examples:
-   - `Skills: mattpocock-skills:tdd, verification-before-completion`
-   - `Skills: mattpocock-skills:to-spec, mattpocock-skills:diagnosing-bugs`
-
-   **b. Otherwise route on the issue's type label** — the full table with its
-   caveats is `references/decision-policy.md` → "Label routing":
-
-   | Type label | Load, in this order |
-   | --- | --- |
-   | `bug` | `diagnosing-bugs` → `tdd` |
-   | `feature` | `implement` → `tdd` → `codebase-design` |
-   | `ux` | `implement` → `tdd` |
-   | `refactor` / `tech-debt` | `codebase-design` → `tdd` |
-   | `tests` | `tdd` |
-   | `docs` | none — **skip `tdd`**, there is no behaviour to pin |
-   | *(none)* | `tdd` |
-
-   Multiple type labels → first matching row, top to bottom.
-
-   **On top of the row, always:** `ponytail:ponytail` (full) before the first line of
-   code — if the plugin is not installed, apply the five-line fallback in
-   `references/decision-policy.md` → "Simplest solution first"; `verification-before-completion` before the
-   final commit, and `mattpocock-skills:code-review` once against your own diff
-   (see 6a). **When the situation calls for it:** `vitest` or
-   `playwright-best-practices` — picked by the localisation ladder in
-   `references/decision-policy.md`, **never by label**; `testing-strategy` when
-   coverage scope is open; `resolving-merge-conflicts` on a live conflict.
-
-   Invoke each via the Skill tool BEFORE writing any code. `tdd` tells you how to
-   write a test worth having; the ladder tells you which layer to write it at.
-   Reaching straight for an e2e spec skips the ladder.
+   For a live conflict, recheck readiness with
+   `--require agent-skills:git-workflow-and-versioning` before using that
+   helper. Use the same recheck for other conditional helpers. Apply the
+   test localisation ladder to choose coverage and placement. Use the
+   human gate if a helper requires input or approval.
 
 4b. **Docs before outside-tool code.** If the issue touches a third-party API/SDK/CLI/service,
    a dependency or framework upgrade, or auth/billing, read the current official docs for the
@@ -74,10 +49,9 @@ on missing requirements and recheck each conditional helper before use.
 5. **Honor the per-issue 14-gate contract** (TDD, atomic commits, lint/typecheck/test green, etc.). Plan-only issues skip gates 3-7 (execution + tests). Review-only issues skip gates 1-7. Do not expand product scope beyond the issue body; when scope is missing or unsafe, use WIP-PARTIAL or HUMAN GATE instead of guessing.
 
 6. **After completing all issue work, you MUST:**
-   a. Verify all applicable gates green (lint, typecheck, tests for execute issues), then run
-      `mattpocock-skills:code-review` against your own diff with the merge-base as the fixed
-      point (`git merge-base HEAD origin/<base>`) — it never prompts when the fixed point is
-      supplied. Fix its Standards findings; a Spec finding you cannot close in scope is a HUMAN GATE.
+   a. Apply [Verify acceptance criteria](decision-policy.md#verify-acceptance-criteria).
+      Run applicable checks and the Addy review on the diff from the merge-base.
+      An acceptance gap you cannot close in scope goes through the human gate.
    b. Make a final commit using the correct format for what you delivered. Every commit you make
       follows writing-standard.md § 1 (`<emoji> [<type>] <scope>: <subject>` + 1–4 short bullets); the
       final one uses these exact subjects, which the dispatcher greps:

@@ -22,7 +22,7 @@ on missing requirements and recheck each conditional helper before use.
 Before iter 1, resolve a test login. **Never ask the user; discover or create.** Order:
 
 1. **Cached creds** at `.claude/settings.local.json` `.e2e.user` / `.e2e.pass` — use them as-is.
-2. **Env-file fallback** — read in order: `.env.production.local`, `.env.local`, `.env`. Pull `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`. If both present, auto-create `e2e-test@<owner-domain>` (owner from `git config user.email` domain, fallback `erictech.ca`) via:
+2. **Env-file fallback** — read in order: `.env.production.local`, `.env.local`, `.env`. Pull `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`. If both present, auto-create `e2e-test@<test-domain>` (domain from `git config user.email`, fallback `example.com`) via:
    ```bash
    curl -sS -X POST "$SUPABASE_URL/auth/v1/admin/users" \
      -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
@@ -219,7 +219,7 @@ Every auto-filed finding must give a future headless Claude/Super Build session 
 
 ## Suggested fix path
 - Suggested owner: `super-build` | `super-qa` | `super-review` | `ui-refine-loop` (UI ticket — a human can run `/ui-refine-loop`; the board never triggers it)
-- Suggested skills: `mattpocock-skills:diagnosing-bugs`, `mattpocock-skills:tdd`, `verification-before-completion`
+- Suggested skills: `agent-skills:debugging-and-error-recovery`, `agent-skills:test-driven-development`, `verification-before-completion`
 - Notes for implementer: <first suspected file/function, if known>
 
 ## Acceptance criteria
@@ -503,7 +503,7 @@ Builder's reasoning.
 4. **Rank.** High: an AC with no test at any rung; any gap in auth/ownership, money,
    security or data loss. Medium: a partly covered branch, a surviving mutant, a missing
    loading/empty/error state. Low: cosmetic, copy, logging.
-5. **Act.** Write every High gap now, red first, through `mattpocock-skills:tdd` (or
+5. **Act.** Write every High gap now, red first, through `agent-skills:test-driven-development` (or
    `tdd-v2` where the repo has it), at the rung the localisation ladder picks. A new test
    that passes on its first run has not been seen to fail: break the guarded line, see
    red, restore it, see green; the mutation never reaches a commit. A High gap that needs
@@ -537,11 +537,10 @@ never run it from the lane.
 
 The worker (per `references/iteration-preamble.md`) must load and follow:
 
-- `mattpocock-skills:ask-matt` (router — when the right flow is unclear)
-- `mattpocock-skills:tdd` (the discipline layer — seams, red-green, assertion
+- `agent-skills:test-driven-development` (the discipline layer — seams, red-green, assertion
   anti-patterns; does not change with the kind of test)
-- `mattpocock-skills:diagnosing-bugs`
-- `verification-before-completion` (no Matt Pocock equivalent — kept as-is)
+- `agent-skills:debugging-and-error-recovery`
+- `verification-before-completion` (inline evidence check in the Build decision policy)
 - `pr-security-review` — the security pass on every PR (bundled with the pack)
 - `testing-strategy` — coverage judgment per component type, and what to skip.
   Consult it for *what is worth testing*; it does not pick the layer. The

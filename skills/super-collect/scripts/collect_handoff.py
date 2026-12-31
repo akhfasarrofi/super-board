@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""super-collect's hand-off to Matt Pocock's planning chain. Stdlib only.
+"""super-collect's hand-off to Addy Osmani's planning skills. Stdlib only.
 
-    collect_handoff.py route --root .         # planning (/to-spec, /to-tickets) or backlog + why
+    collect_handoff.py route --root .         # planning or backlog + why
     collect_handoff.py doc --findings v.json [--since 14d] [--date YYYY-MM-DD] [--out P] [--yes]
     collect_handoff.py fork --tickets N [--no-implement-spec]
 
-route  Resolves to-spec, to-tickets and implement-spec with the pack's skills-ready
-       resolver (actual host-visible SKILL.md files). Either of the first two missing →
+route  Resolves the three Addy helpers with the pack's skills-ready resolver
+       (actual host-visible SKILL.md files). Either of the first two missing →
        route "backlog" with a printable reason: file straight into Backlog as before.
 doc    Writes ONE findings doc from the verifier's results: `file` and `needs-triage`
        findings grouped by `group` (else by source), everything else listed under
        "Not in this doc". Default path docs/super-board/findings/collect-<date>.md;
        an existing file is never overwritten (-2, -3, …). Without --yes it prints the
        doc and writes nothing.
-fork   1–5 tickets → implement-spec (one session, no QA lane); 6+ → super-board Backlog.
+fork   1–5 tickets → incremental-implementation (one session, no QA lane); 6+ → super-board Backlog.
 
 Exits: 0 ok · 2 resolver not found · 3 nothing verified to hand off · 64 bad args
 """
@@ -27,8 +27,8 @@ import os
 import sys
 from pathlib import Path
 
-CHAIN = ("to-spec", "to-tickets")
-SMALL = 5            # 1..SMALL tickets → /implement-spec
+CHAIN = ("spec-driven-development", "planning-and-task-breakdown")
+SMALL = 5            # 1..SMALL tickets → agent-skills:incremental-implementation
 KEEP = ("file", "needs-triage")
 DOC_DIR = "docs/super-board/findings"
 
@@ -54,15 +54,15 @@ def resolver():
 def route(args):
     mod = resolver()
     inv = mod.Inventory(args.root, args.host, args.home or os.environ.get("SUPER_BOARD_SKILLS_HOME"))
-    found = {n: inv.resolve("mattpocock-skills:" + n)[0] for n in CHAIN + ("implement-spec",)}
+    found = {n: inv.resolve("agent-skills:" + n)[0] for n in CHAIN + ("incremental-implementation",)}
     missing = [n for n in CHAIN if not found[n]]
     out = {"route": "backlog" if missing else "planning", "missing": missing,
-           "to_spec": found["to-spec"], "to_tickets": found["to-tickets"],
-           "implement_spec": found["implement-spec"]}
+           "to_spec": found["spec-driven-development"], "to_tickets": found["planning-and-task-breakdown"],
+           "implement_spec": found["incremental-implementation"]}
     if missing:
-        out["reason"] = (" and ".join("/" + n for n in missing) + " not installed in " + str(Path(args.root).resolve())
+        out["reason"] = (" and ".join("agent-skills:" + n for n in missing) + " not installed in " + str(Path(args.root).resolve())
                          + " — filing each finding straight into Backlog instead. "
-                         + "Install Matt Pocock's skills (get.sh, or npx skills@latest add mattpocock/skills) to use the planning chain.")
+                         + "Run /super-board onboard to install the Addy planning skills.")
     print(json.dumps(out))
     return 0
 
@@ -75,7 +75,7 @@ def render(findings, since, date):
         groups.setdefault(f.get("group") or f.get("source") or "other", []).append(f)
     lines = [f"# Findings · {date}", "",
              f"super-collect found these problems{' since ' + since if since else ''}. A fresh verifier checked each one.",
-             f"{len(kept)} findings in {len(groups)} groups. Next: `/to-spec` on this doc, then `/to-tickets`.", ""]
+             f"{len(kept)} findings in {len(groups)} groups. Next: `agent-skills:spec-driven-development` on this doc, then `agent-skills:planning-and-task-breakdown`.", ""]
     for name, items in groups.items():
         lines += [f"## {name}", ""]
         for f in items:
@@ -130,9 +130,9 @@ def fork(args):
     if args.tickets > SMALL:
         out = {"build": "super-board", "why": f"{args.tickets} tickets (6+): add each to Backlog, then /super-board lint and run"}
     elif args.no_implement_spec:
-        out = {"build": "super-board", "why": "implement-spec not installed: add the tickets to Backlog instead"}
+        out = {"build": "super-board", "why": "incremental-implementation not installed: add the tickets to Backlog instead"}
     else:
-        out = {"build": "implement-spec", "why": f"{args.tickets} tickets (1–5): one /implement-spec session, no QA lane"}
+        out = {"build": "implement-spec", "why": f"{args.tickets} tickets (1–5): one agent-skills:incremental-implementation session, no QA lane"}
     print(json.dumps(out))
     return 0
 

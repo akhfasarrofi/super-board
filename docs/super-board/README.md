@@ -23,8 +23,8 @@ column each card is in.
 ```mermaid
 flowchart LR
   collect["/super-collect<br/>sentry · posthog · issues · PRs · architecture"] --> findings["findings doc"]
-  findings --> spec["/to-spec → /to-tickets"]
-  spec -->|"1–5 tickets"| impl["/implement-spec"]
+  findings --> spec["agent-skills:spec-driven-development → agent-skills:planning-and-task-breakdown"]
+  spec -->|"1–5 tickets"| impl["agent-skills:incremental-implementation"]
   spec -->|"6+ tickets"| backlog["Backlog"]
   backlog -->|"/super-board lint, then you"| ready["Ready"]
   ready --> build["Building<br/>super-build: worktree + draft PR"]
@@ -95,7 +95,7 @@ card dropped on purpose is closed as not planned and moved to Done with a 🤷 c
 | `/super-build` | `Ready` → `QA`. Worktree, smallest safe change, draft PR. |
 | `/super-qa` | `QA` → `Review`. Tests per AC, test-gap check, screenshots/logs/HARs on the PR, or a bounce with a rebuild label. Off-ticket findings file as `source:qa` cards. |
 | `/super-review` | `Review` → `Done`. Re-runs the Tester's tests, adversarial truth-check, merges through the gate or hands to a human. On a re-review it first checks every finding from its last report. Shape problems are filed to `Backlog`, never blocked on. |
-| `/super-collect` | Finding problems in Sentry, PostHog, unboarded issues, recurring PR problems and architecture, each checked by one verifier, then one findings doc for `/to-spec` and `/to-tickets` (1–5 tickets → `/implement-spec`, 6+ → `Backlog`). |
+| `/super-collect` | Finding problems in Sentry, PostHog, unboarded issues, recurring PR problems and architecture, each checked by one verifier, then one findings doc for `agent-skills:spec-driven-development` and `agent-skills:planning-and-task-breakdown` (1–5 tickets → `agent-skills:incremental-implementation`, 6+ → `Backlog`). |
 | `/ui-refine-loop` | Polishing one page or component, standalone: Impeccable check → fix rounds ending in a draft PR. The board never runs it. |
 | `/git-sync` | Secondary helper: commit per logical change, merge-pull, push without force. |
 | `/visual` | Secondary helper: a visual recap or plan. Merged-worktree cleanup is a hook (`hooks/cleanup-wt.py`): the merge gate runs it after each merge and SessionStart runs it when a base moved. |
@@ -143,18 +143,16 @@ user a question: the run is unattended, and a skill that waits is a skill that h
 
 | Lane | Loads |
 |---|---|
-| **super-build** | Routed by the ticket's type label: `bug` → `diagnosing-bugs`+`tdd`, `feature` → `implement`+`tdd`+`codebase-design`, `refactor`/`tech-debt` → `codebase-design`+`tdd`, `docs` → skip `tdd`. Always `ponytail:ponytail` first (inline ladder if absent), `verification-before-completion`, and `code-review` on its own diff. Official docs first for third-party APIs, upgrades, auth/billing. Mechanics (`vitest` / `playwright-best-practices` / `testing-strategy`) by the localisation ladder, never by label. |
-| **super-qa** | `ask-matt` · `tdd` · `diagnosing-bugs` · the same testing skills |
-| **super-review** | `code-review` (Standards + Spec, merge-base as fixed point) · `codebase-design` · `ponytail:ponytail-review` |
+| **super-build** | Uses the Addy helpers selected by the issue labels or `Skills:`. Reviews its diff and verifies each acceptance criterion. |
+| **super-qa** | Uses `test-driven-development`, `debugging-and-error-recovery`, the inline test strategy and verification checks, plus `pr-security-review`. |
+| **super-review** | Uses `code-review-and-quality` and `api-and-interface-design` on the merge-base diff, then checks acceptance criteria against evidence. |
 
 Assignment happens when the ticket is written, not at runtime: super-build routes on the issue's
 **type label**, the same `bug` / `feature` / `ux` / `tests` / `docs` / `tech-debt` labels super-qa
 files, plus `refactor` from super-review. A `Skills:` line in a ticket body replaces its label's row.
 
-**Interactive-only, never in a lane:** `grilling`, `shape`, `clarify` and
-`improve-codebase-architecture`. They prompt, wait or open a browser. They belong to
-`super-board lint` and to you at a keyboard. A worker that wants one is telling you the ticket
-needed a human before the loop started.
+Keep Addy's spec and task-breakdown skills in attended planning. In a lane,
+use the board's human gate for decisions that need the Owner.
 
 ## The six agentic patterns, mapped
 
@@ -245,6 +243,7 @@ Minimal config at `.claude/super-board/configs/<slug>.json`:
   "worker_backend": "workflow",
   "project": { "owner": "your-gh-login-or-org", "number": 12 },
   "base_branch": "main",
+  "owner_display_name": "Owner",
   "human_approves_merge": false,
   "verify_commands": ["npm ci --silent && npm run typecheck && npm test"],
   "rebuild_cap": 2,
@@ -282,7 +281,7 @@ Every key, with notes: `skills/super-board/references/config-schema.json`.
 Three layers, three questions. None substitutes for another.
 
 ```
-  tdd          →  how do I write a test worth having?     discipline
+  test-driven-development  →  how do I write a test worth having?
   the ladder   →  which layer does the defect live at?    placement
   vitest |        how do I express it in this repo?       mechanics
   playwright
@@ -322,7 +321,7 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 - The workflow backend needs dynamic workflows enabled in Claude Code.
 - The usage guard reads only what an interactive status line recorded; headless runs see no usage.
 - `verify_commands` are only as good as your test suite. Without them the gate says it proved nothing.
-- Lanes call [mattpocock/skills](https://github.com/mattpocock/skills) by name; without that pack a worker fails when it reaches for one.
+- `get.sh` and onboard Checks install the required [Addy skills](https://github.com/addyosmani/agent-skills) via `npx skills`. With a local `install.sh` install, onboard Checks fetches the helpers.
 - The Tester (QA lane) runs the bundled `pr-security-review` on every PR, and a finding fails QA; it reports only high-confidence findings, so it is not a full audit. Cloudflare's `security-audit` (added by get.sh and onboard) covers the whole repo, and only runs when you ask.
 - `bash` 3.2+ (stock macOS is fine), `jq` and Python 3 are required on the machine running the loop.
 
@@ -338,5 +337,4 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 ```
 
 The minimal `.claude-plugin/plugin.json` exists so `claude plugin eval` can load the pack;
-`install.sh` stays the install path. The full lane-to-skill mapping, including the skills kept
-because Matt's pack has no equivalent, is in `skills/super-build/references/decision-policy.md`.
+`install.sh` stays the install path. The lane-to-skill mapping and inline fallbacks are in `skills/super-build/references/decision-policy.md`.

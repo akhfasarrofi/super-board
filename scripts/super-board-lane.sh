@@ -112,13 +112,17 @@ try:
         raise ValueError('config/card must be objects')
     if type(card.get('number')) is not int or card['number'] < 1 or not isinstance(card.get('status'), str):
         raise ValueError('card needs a positive issue number and status')
+    owner_name = json.loads(subprocess.check_output([
+        sys.executable, str(script_path.with_name('super-board-setup.py')),
+        'owner-name', '--config', str(config_path),
+    ], text=True))['owner_display_name']
     configured = config.get(backend.name, {}).get('model') if config.get(backend.name) else None
     if configured is not None and not isinstance(configured, str):
         raise ValueError(f'{backend.name}.model must be a string')
     model = model if model is not None else (configured if configured and configured.strip() else None)
     if model is None and args.tier and backend.LADDERS:
         model = backend.LADDERS[args.tier][args.complexity or 'medium']
-except (OSError, ValueError, AttributeError) as error:
+except (OSError, ValueError, AttributeError, KeyError, subprocess.CalledProcessError) as error:
     fail(f'Invalid {backend.label} lane input: {error}')
 # Without --<backend> this is the usage fallback, and that is opt-in per board.
 if not explicit and config.get('usage_fallback', 'none') != backend.name:
@@ -171,7 +175,7 @@ if not skills['ready']:
 skill = {'build': 'super-build', 'qa': 'super-qa', 'review': 'super-review'}[args.lane]
 section = {'build': 'Builder', 'qa': 'Tester', 'review': 'Reviewer'}[args.lane]
 prompt = f'''Run {skill} for issue #{card['number']} as a {backend.label} lane worker.
-First operation: recheck .claude/bin/super-board-skills-ready.py --root {root} --host {backend.name} --cards - --lane {args.lane} with the Card JSON below as a one-element stdin array, before worktree creation, classification or lifecycle writes. Exit 10 means status=halted, detail=skills-readiness:, preserve all state. Load resolved_path files and only declared fallback IDs from the report. Before activating any conditional helper, repeat with --require <exact-name>.
+First operation: recheck .claude/bin/super-board-skills-ready.py --root {root} --host {backend.name} --cards - --lane {args.lane} with the Card JSON below as a one-element stdin array, before worktree creation, classification or lifecycle writes. Exit 10 means status=halted, detail=skills-readiness:, preserve all state. Load resolved_path files and only declared fallback IDs from the report. Before activating any conditional helper, repeat with --require <exact-name>. If it requires human input or approval, use the board human gate instead. Use this JSON string as the display name for owner placeholders in reports and blockers: {json.dumps(owner_name, ensure_ascii=False)}.
 Resolved skill report: {json.dumps(skills)}
 Config: {config_path}
 Card: {json.dumps(card)}
