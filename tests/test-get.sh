@@ -188,6 +188,13 @@ bash "$GET" --remove-emil-skills --target "$T" >/dev/null
 [ ! -s "$NPX_LOG" ] || fail "Emil removal ran upstream installers"
 [ ! -e "$T/.claude/skills/emil-design-eng" ] || fail "Emil removal kept the unchanged install"
 [ -f "$T/.claude/skills/super-board/SKILL.md" ] || fail "Emil removal touched the board skill"
+T="$WORK/linked"; mkdir -p "$T" "$WORK/external"
+ln -s "$WORK/external" "$T/.agents"
+: > "$NPX_LOG"
+bash "$GET" --target "$T" > "$WORK/linked.log" 2>&1
+[ ! -s "$NPX_LOG" ] || fail "external directory did not stop upstream installers"
+[ -z "$(ls -A "$WORK/external")" ] || fail "install wrote outside the project"
+[ -f "$T/.claude/skills/emil-design-eng/SKILL.md" ] || fail "Emil fallback was not installed"
 [ "$regressions" -eq 0 ] || exit 1
 
-echo "PASS: test-get.sh (14 cases)"
+echo "PASS: test-get.sh (15 cases)"

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import os
 import shutil
@@ -14,7 +15,8 @@ class EmilSkillOwnershipTests(unittest.TestCase):
     def setUp(self):
         fixture = tempfile.TemporaryDirectory()
         self.addCleanup(fixture.cleanup)
-        self.root = Path(fixture.name)
+        self.root = Path(fixture.name) / "project"
+        self.root.mkdir()
         self.shared = self.root / ".agents" / "skills" / SKILL
         self.claude = self.root / ".claude" / "skills" / SKILL
 
@@ -92,6 +94,61 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         self.run_installer("--remove-emil-skills")
         for file in original.iterdir():
             self.assertEqual((self.shared / file.name).read_bytes(), file.read_bytes())
+
+    def test_external_aliases_keep_project_boundaries_and_usable_hooks(self):
+        for alias in (".claude", ".agents", ".claude/skills"):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                outside = Path(tmp) / "outside"
+                outside.mkdir()
+                (outside / "keep").write_text("mine")
+                link = root / alias
+                link.parent.mkdir(parents=True)
+                link.symlink_to(outside, target_is_directory=True)
+                result = subprocess.run(["bash", str(PACK / "install.sh"), str(root)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(link.readlink(), outside)
+                self.assertEqual([name.name for name in outside.iterdir()], ["keep"])
+                self.assertEqual((outside / "keep").read_text(), "mine")
+                settings = root / ".claude/settings.json"
+                if alias == ".claude":
+                    self.assertFalse(settings.exists())
+                else:
+                    hooks = settings.read_text()
+                    self.assertIn("guard-secrets.py", hooks)
+                    self.assertEqual("guard-animation.py" in hooks, alias == ".agents")
+                    self.assertEqual((root / ".claude/skills" / SKILL / "SKILL.md").is_file(),
+                                     alias == ".agents")
+
+    def test_reinstall_disables_stale_animation_hooks_if_skill_is_unavailable(self):
+        self.run_installer()
+        self.claude.unlink()
+        self.claude.symlink_to("missing", target_is_directory=True)
+        settings = self.root / ".claude/settings.json"
+        value = json.loads(settings.read_text())
+        value["hooks"]["PreToolUse"].append({"matcher": "Write", "hooks": [
+            {"type": "command", "command": "echo user hook"}]})
+        settings.write_text(json.dumps(value))
+        self.run_installer()
+        self.assertNotIn("guard-animation.py", settings.read_text())
+        self.assertIn("echo user hook", settings.read_text())
+        self.assertEqual(self.claude.readlink(), Path("missing"))
+
+    def test_project_local_aliases_install_and_remove_through_one_copy(self):
+        managed = self.root / "managed"
+        managed.mkdir()
+        self.claude.parent.parent.symlink_to(managed / "claude", target_is_directory=True)
+        self.shared.parent.parent.symlink_to(managed / "agents", target_is_directory=True)
+        (managed / "claude").mkdir()
+        (managed / "agents" / "skills").mkdir(parents=True)
+        self.claude.parent.symlink_to(managed / "agents" / "skills", target_is_directory=True)
+        self.run_installer()
+        self.assertTrue((self.claude / "SKILL.md").samefile(self.shared / "SKILL.md"))
+        self.assertIn("guard-animation.py", (managed / "claude/settings.json").read_text())
+        self.run_installer("--remove-emil-skills")
+        self.assertFalse(os.path.lexists(self.shared))
+        self.assertTrue(self.claude.parent.is_symlink())
 
 
 if __name__ == "__main__":

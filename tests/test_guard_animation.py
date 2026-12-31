@@ -15,6 +15,9 @@ class AnimationGuardTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.root = Path(fixture.name)
         self.session = {"cwd": str(self.root), "transcript_path": str(self.root / "session.jsonl")}
+        self.skill = self.root / ".claude/skills/emil-design-eng/SKILL.md"
+        self.skill.parent.mkdir(parents=True)
+        self.skill.write_text("---\nname: emil-design-eng\n---\nDesign notes.\n")
 
     def call(self, event, name, tool_input, **fields):
         payload = {**self.session, "hook_event_name": event, "tool_name": name,
@@ -67,6 +70,13 @@ class AnimationGuardTests(unittest.TestCase):
         })
         self.assertEqual(denied["permissionDecision"], "deny")
 
+    def test_hook_stands_down_if_skill_is_removed_or_disabled(self):
+        self.skill.write_text("---\nname: emil-design-eng\ndisable-model-invocation: true\n---\nNotes.\n")
+        motion = ".chip { transition: opacity 150ms; }"
+        self.assertIsNone(self.write(motion))
+        self.skill.unlink()
+        self.assertIsNone(self.write(motion))
+
     def test_review_motion_patterns_require_the_skill(self):
         cases = [
             ("chip.css", ".chip { transition:\n opacity 100ms,\n transform 150ms;\n}", "150ms", "200ms"),
@@ -78,6 +88,12 @@ class AnimationGuardTests(unittest.TestCase):
             ("chip.vue", """<div :class="{ 'animate-spin': on }" />""", "animate-spin", "animate-bounce"),
             ("chip.vue", "<style>.chip { transition:\n opacity 150ms,\n transform 200ms; }</style>", "200ms", "250ms"),
             ("chip.tsx", "const Chip = styled.div\x60transition: opacity 150ms;\x60", "150ms", "200ms"),
+            ("chip.tsx", "const s = { transition: 'opacity 150ms' }; <div style={s} />", "150ms", "200ms"),
+            ("chip.tsx", "<Box sx={{ '&:hover': { transition: 'opacity 150ms' } }} />", "150ms", "200ms"),
+            ("chip.tsx", "<div css={{ transition: 'opacity 150ms' }} />", "150ms", "200ms"),
+            ("chip.tsx", "const Chip = styled(Box)\x60transition: opacity 150ms;\x60", "150ms", "200ms"),
+            ("chip.tsx", "const Chip = styled.div<P>\x60transition: opacity 150ms;\x60", "150ms", "200ms"),
+            ("chip.tsx", "const Global = createGlobalStyle\x60.box { transition: opacity 150ms; }\x60", "150ms", "200ms"),
         ]
         for path, original, old, new in cases:
             with self.subTest(original=original):
@@ -92,6 +108,8 @@ class AnimationGuardTests(unittest.TestCase):
             ("chip.ts", "requestAnimationFrame(() => a.focus());", "a.focus", "b.focus"),
             ("chip.tsx", "<div style={{ transitionDuration: '150ms', color: 'red' }} />", "red", "blue"),
             ("chip.sass", ".chip\n  transition: opacity 150ms\n  color: red\n", "red", "blue"),
+            ("chip.tsx", "const s = { transition: 'opacity 150ms', color: 'red' }; <Box sx={s} />", "red", "blue"),
+            ("chip.tsx", "<Box css={{ transition: 'opacity 150ms', color: 'red' }} />", "red", "blue"),
         ]
         for path, original, old, new in cases:
             with self.subTest(original=original):

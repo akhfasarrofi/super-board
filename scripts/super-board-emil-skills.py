@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import shutil
 import stat
 import sys
@@ -12,6 +13,7 @@ import tempfile
 
 SKILLS = ("emil-design-eng", "ui-research", "animation-vocabulary")
 HOSTS = ("claude", "codex", "opencode")
+inside = run_path(str(Path(__file__).with_name("super-board-install-paths.py")))["inside"]
 
 
 def tree_state(path):
@@ -44,9 +46,7 @@ def receipt(state, path):
 def install(dest, source, root, state, link=False):
     if os.path.lexists(dest):
         return
-    try:
-        dest.parent.resolve().relative_to(root)
-    except ValueError:
+    if not inside(root, dest.parent, dest):
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -70,6 +70,8 @@ def install(dest, source, root, state, link=False):
 
 def remove(dest, root, state):
     record = receipt(state, dest)
+    if record.is_symlink() or not inside(root, dest.parent, dest):
+        return
     try:
         if json.loads(record.read_text(encoding="utf-8")) != entry_state(dest, root):
             return
@@ -97,9 +99,10 @@ def update(action, root, state, hosts):
         paths = [root / f".{host}" / "skills" / skill for host in HOSTS if action == "remove" or host in hosts]
         if action == "install":
             install(shared, sources / skill, root, state)
-            if (shared / "SKILL.md").is_file():
-                for path in paths:
-                    install(path, shared.resolve(), root, state, link=True)
+            use_shared = inside(root, shared.parent, shared) and (shared / "SKILL.md").is_file()
+            source = shared.resolve() if use_shared else sources / skill
+            for path in paths:
+                install(path, source, root, state, link=use_shared)
         else:
             for path in paths:
                 remove(path, root, state)
@@ -111,7 +114,11 @@ def main():
     action, target, *hosts = sys.argv[1:]
     root = Path(target).resolve()
     state = root / ".claude" / "super-board" / "emil-skills"
-    state.resolve().relative_to(root)
+    if not inside(root, state):
+        state = root / ".agents" / "super-board" / "emil-skills"
+    if not inside(root, state, state / ".lock"):
+        print("    ! Emil skills skipped: ownership state is outside the project", file=sys.stderr)
+        return
     if action == "remove" and not state.is_dir():
         return
     state.mkdir(parents=True, exist_ok=True)

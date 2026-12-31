@@ -14,6 +14,13 @@ protected-push guard (opt-in) and the dev-only skill-eval gate.
 
 ## Enable
 
+The animation guard checks source patterns in Claude's native file tools. It
+recognizes CSS, inline style props, local object literals passed directly to
+`style`, `sx`, or `css`, and common CSS-in-JS templates. The scan has no
+cross-file or runtime value tracking. Framer Motion prop variables, standalone
+`cva()` recipes, computed class strings, direct DOM style assignments, standalone
+`keyframes` templates, and shell writes are outside its coverage.
+
 `install.sh` does this for you: it copies the scripts to `.claude/hooks/` in the target
 project and merges the block below (kept in `settings-snippet.json`) into
 `.claude/settings.json`, backing the file up first and never adding a command twice.

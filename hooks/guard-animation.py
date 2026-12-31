@@ -2,6 +2,7 @@
 """Require Emil's design skill before changing web motion through Claude's file tools."""
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -22,9 +23,13 @@ JS_MOTION = re.compile(
 )
 STRING = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60)"""
 QUOTED = re.compile(STRING)
-STYLE_TEMPLATE = re.compile(r"(?:\bcss|\bstyled\.[\w]+)\s*(\x60(?:\\.|[^\x60\\])*\x60)")
+STYLE_TEMPLATE = re.compile(
+    r"\b(?:css|createGlobalStyle|styled(?:\.\w+|\s*\((?:[^()]|\([^()]*\))*\)))"
+    r"\s*(?:<(?:[^<>]|<[^<>]*>)*>\s*)?(\x60(?:\\.|[^\x60\\])*\x60)"
+)
 JSX_TOKENS = re.compile(STRING + r"|[{}>]")
-ATTRS = re.compile(r"(?<![\w-])((?:v-bind:|:)?class(?:Name)?|style)\s*=\s*")
+ATTRS = re.compile(r"(?<![\w-])((?:v-bind:|:)?class(?:Name)?|style|sx|css)\s*=\s*")
+OBJECT_BINDING = re.compile(r"\b(?:const|let|var)\s+([\w$]+)(?:\s*:\s*[^=;\n]+)?\s*=\s*(?=\{)")
 MOTION_TAG = re.compile(r"<(?:motion|m)\.[\w-]+\b")
 MOTION_PROP = re.compile(r"\b(initial|animate|exit|variants|transition|layoutId|while\w+)\s*=\s*")
 STYLE_PROP = re.compile(
@@ -80,11 +85,15 @@ def motion(text, suffix):
     if suffix not in STYLESHEETS:
         declarations.extend(JS_MOTION.findall(text))
         styles.extend(value[1:-1] for value in STYLE_TEMPLATE.findall(text))
+        style_references = set()
         for attr in ATTRS.finditer(text):
             value = attribute(text, attr.end())
-            if attr[1] == "style":
-                declarations.extend(name + ":" + val for name, val in STYLE_PROP.findall(value))
-                if text[attr.end():attr.end() + 1] != "{":
+            if attr[1] in {"style", "sx", "css"}:
+                if text[attr.end():attr.end() + 1] == "{":
+                    declarations.extend(name + ":" + val for name, val in STYLE_PROP.findall(value))
+                    if re.fullmatch(r"[\w$]+", value.strip()):
+                        style_references.add(value.strip())
+                elif attr[1] == "style":
                     styles.append(value)
             else:
                 if ":" in attr[1] or text[attr.end():attr.end() + 1] == "{":
@@ -92,6 +101,10 @@ def motion(text, suffix):
                 else:
                     values = [value]
                 classes.extend(motion_classes(values))
+        for binding in OBJECT_BINDING.finditer(text):
+            if binding[1] in style_references:
+                value = attribute(text, binding.end())
+                declarations.extend(name + ":" + val for name, val in STYLE_PROP.findall(value))
         for tag in MOTION_TAG.finditer(text):
             props = text[tag.end():jsx_value_end(text, tag.end(), in_tag=True)]
             for prop in MOTION_PROP.finditer(props):
@@ -132,6 +145,20 @@ def marker(payload):
     return Path(payload["transcript_path"]).with_suffix("") / "super-board" / f"{SKILL}-{agent}"
 
 
+def skill_available(root):
+    path = Path(root) / ".claude" / "skills" / SKILL / "SKILL.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    frontmatter = re.match(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", text, re.S)
+    if not frontmatter or not text[frontmatter.end():].strip():
+        return False
+    name = re.search(r"^name:[ \t]*(.*)$", frontmatter[1], re.M)
+    disabled = re.search(r"^disable-model-invocation:[ \t]*['\"]?true\b", frontmatter[1], re.M | re.I)
+    return (name is None or name[1].split("#", 1)[0].strip().strip("'\"") == SKILL) and not disabled
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -141,7 +168,8 @@ def main():
                 used = marker(payload)
                 used.parent.mkdir(parents=True, exist_ok=True)
                 used.touch()
-        elif edits_motion(payload) and not marker(payload).is_file():
+        elif (skill_available(os.environ.get("CLAUDE_PROJECT_DIR") or payload["cwd"])
+              and edits_motion(payload) and not marker(payload).is_file()):
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
@@ -153,4 +181,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--skill-available":
+        sys.exit(0 if skill_available(sys.argv[2]) else 1)
     main()

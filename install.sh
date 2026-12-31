@@ -67,6 +67,7 @@ if [ ! -d "$TARGET" ]; then
   echo "target directory not found: $TARGET" >&2
   exit 64
 fi
+TARGET="$(cd "$TARGET" && pwd -P)"
 EMIL_INSTALLER="$REPO_ROOT/scripts/super-board-emil-skills.py"
 if [ "$REMOVE_EMIL" -eq 1 ]; then
   exec python3 "$EMIL_INSTALLER" remove "$TARGET"
@@ -98,6 +99,16 @@ PY
 QUIET="${SUPER_BOARD_QUIET_NEXT:-}"
 PACK_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION" 2>/dev/null || echo '?')"
 SHARED="$TARGET/.agents"
+project_path() { python3 "$REPO_ROOT/scripts/super-board-install-paths.py" "$TARGET" "$@"; }
+shared_paths_inside() { project_path "$SHARED" "$SHARED/skills" "$SHARED/bin" "$SHARED/workflows" "$SHARED/hooks"; }
+if ! shared_paths_inside; then
+  SHARED="$TARGET/.claude/super-board/pack"
+  if ! shared_paths_inside; then
+    echo "   ! installation skipped: shared pack destinations resolve outside the project" >&2
+    exit 0
+  fi
+  echo "   ! .agents/ resolves outside the project — using .claude/super-board/pack/" >&2
+fi
 
 # Record an upgrade BEFORE the copy overwrites the old VERSION. An install made
 # before .agents/ existed keeps its VERSION under .claude/skills/super-board.
@@ -124,18 +135,23 @@ echo "🔧 installing"
 # A destination inside its source would instead recursively copy into itself.
 SKILL_SOURCES=()
 for skill in $ALL_SKILLS; do SKILL_SOURCES+=("$REPO_ROOT/skills/$skill"); done
-python3 - "$REPO_ROOT" "$TARGET" "$HOSTS" "${SKILL_SOURCES[@]}" <<'PY'
+python3 - "$REPO_ROOT" "$TARGET" "$HOSTS" "$SHARED" "${SKILL_SOURCES[@]}" <<'PY'
 from pathlib import Path
 import sys
 
 root = Path(sys.argv[1]).resolve()
 target = Path(sys.argv[2])
-folders = [".agents"] + ["." + h for h in sys.argv[3].split()]
-for source in map(Path, sys.argv[4:]):
+folders = [Path(sys.argv[4])] + [target / ("." + h) for h in sys.argv[3].split()]
+for source in map(Path, sys.argv[5:]):
     skill = source.name
     src = source.resolve()
     for folder in folders:
-        dest = (target / folder / "skills" / skill).resolve()
+        try:
+            dest = (folder / "skills" / skill).resolve()
+        except (OSError, RuntimeError):
+            continue
+        if not dest.is_relative_to(target):
+            continue
         if src == dest:
             continue
         if dest == root or dest in root.parents or dest in src.parents or src in dest.parents:
@@ -161,6 +177,10 @@ install_skill() {
     resolved=$(cd -P "$dest" 2>/dev/null && pwd) || resolved=""
     if [ -z "$resolved" ]; then
       echo "    ✗ $skill is a symlink pointing nowhere — skipping rather than replacing it" >&2
+      return 1
+    fi
+    if ! project_path "$dest"; then
+      echo "    ! $dest resolves outside the project — left untouched" >&2
       return 1
     fi
     dest="$resolved"
@@ -193,6 +213,10 @@ install_skill() {
 # File destinations can be links into the pack too. -ef follows symlinks and
 # also recognizes hard links, so cp never tries to overwrite its own input.
 copy_file() {
+  if [ -L "$2" ] && ! project_path "$2"; then
+    echo "    ! $2 resolves outside the project — left untouched" >&2
+    return 1
+  fi
   if [ ! "$1" -ef "$2" ]; then
     cp "$1" "$2"
   fi
@@ -216,10 +240,11 @@ link_entry() {
   local host="$1" group="$2" name="$3" src_in_pack="$4" kind="$5" rel="$6"
   local shared="$SHARED/$group/$name" dest="$TARGET/.$host/$group/$name"
   [ -e "$shared" ] || return 0
+  if [ -L "$shared" ] && ! project_path "$shared"; then return 0; fi
   [ "$dest" -ef "$shared" ] && return 0
   if [ -L "$dest" ]; then
     if [ "$kind" = dir ]; then install_skill "$name" "$dest" "$src_in_pack" || true
-    elif [ ! "$dest" -ef "$src_in_pack" ]; then copy_file "$src_in_pack" "$dest"
+    elif [ ! "$dest" -ef "$src_in_pack" ]; then copy_file "$src_in_pack" "$dest" || true
     fi
     return 0
   fi
@@ -242,14 +267,13 @@ done
 SCRIPTS="super-board-project-verifier.py super-board-skills-ready.py super-board-calibration.py super-board-verification-ready.py super-board-github-read.py super-board-collect-state.py super-board-run.sh super-board-gh-guard.sh super-board-card.sh super-board-status.py super-board-wave-plan.sh super-board-lane.sh super-board-codex-lane.sh super-board-codex-wave.sh super-board-deps.sh super-board-preflight.sh super-board-merge-gate.sh super-board-merge-policy.py super-board-approval.py super-board-env-check.sh super-board-agents-md.py super-board-settings.py super-board-setup.py super-board-usage.sh super-board-throttle.sh super-board-host.sh super-board-pr-body.sh super-review-file-refactor.sh super-qa-file-bug.sh super-board-stop.sh"
 for script in $SCRIPTS; do
   if [ -f "$REPO_ROOT/scripts/$script" ]; then
-    copy_file "$REPO_ROOT/scripts/$script" "$SHARED/bin/$script"
-    chmod +x "$SHARED/bin/$script"
+    if copy_file "$REPO_ROOT/scripts/$script" "$SHARED/bin/$script"; then chmod +x "$SHARED/bin/$script"; fi
   fi
 done
 WORKFLOWS="super-board-wave.js ui-refine-loop.js"
 for wf in $WORKFLOWS; do
   if [ -f "$REPO_ROOT/workflows/$wf" ]; then
-    copy_file "$REPO_ROOT/workflows/$wf" "$SHARED/workflows/$wf"
+    copy_file "$REPO_ROOT/workflows/$wf" "$SHARED/workflows/$wf" || true
   fi
 done
 
@@ -263,8 +287,7 @@ fi
 if [ -n "$HOOK_FILES" ]; then
   mkdir -p "$SHARED/hooks"
   for h in $HOOK_FILES; do
-    copy_file "$REPO_ROOT/hooks/$h" "$SHARED/hooks/$h"
-    chmod +x "$SHARED/hooks/$h"
+    if copy_file "$REPO_ROOT/hooks/$h" "$SHARED/hooks/$h"; then chmod +x "$SHARED/hooks/$h"; fi
   done
 fi
 
@@ -274,6 +297,10 @@ LINKED=""
 for host in $HOSTS; do
   LINKED="${LINKED:+$LINKED, }.$host"
   for group in $GROUPS_; do
+    if ! project_path "$TARGET/.$host/$group"; then
+      echo "   ! .$host/$group resolves outside the project — left untouched" >&2
+      continue
+    fi
     mkdir -p "$TARGET/.$host/$group"
     rel=$(relpath "$SHARED/$group" "$TARGET/.$host/$group")
     case "$group" in
@@ -287,9 +314,9 @@ for host in $HOSTS; do
 done
 python3 "$EMIL_INSTALLER" install "$TARGET" $HOSTS
 if [ "$COPIED" -eq 1 ]; then
-  echo "   ✓ skills, scripts and workflows → .agents/ (copied into $LINKED: no symlinks here)"
+  echo "   ✓ skills, scripts and workflows → ${SHARED#$TARGET/}/ (copied into $LINKED: no symlinks here)"
 else
-  echo "   ✓ skills, scripts and workflows → .agents/ (linked from $LINKED)"
+  echo "   ✓ skills, scripts and workflows → ${SHARED#$TARGET/}/ (linked from $LINKED)"
 fi
 
 SETTINGS_PY="$REPO_ROOT/scripts/super-board-settings.py"
@@ -308,12 +335,21 @@ merge_settings() {
   else echo "new file"; fi
 }
 
-if [ "$HOOKS" -eq 1 ]; then
+if { [ "$HOOKS" -eq 1 ] || [ "$PROTECT" -eq 1 ]; } &&
+   ! project_path "$TARGET/.claude/settings.json" "$TARGET/.claude/hooks"; then
+  echo "   ! Claude hooks skipped: settings or hook directory is outside the project" >&2
+elif [ "$HOOKS" -eq 1 ]; then
   set -- $HOOK_FILES; n=$#
-  SNIPPETS="$REPO_ROOT/hooks/settings-snippet.json"
-  if [ "$PROTECT" -eq 1 ]; then SNIPPETS="$SNIPPETS $REPO_ROOT/hooks/settings-protect-main.json"; fi
-  # shellcheck disable=SC2086
-  echo "   🛡️  $n guard hooks → .claude/settings.json ($(merge_settings $SNIPPETS))"
+  SNIPPETS=("$REPO_ROOT/hooks/settings-snippet.json")
+  if ! python3 "$REPO_ROOT/hooks/guard-animation.py" --skill-available "$TARGET" ||
+     ! project_path "$TARGET/.claude/hooks/guard-animation.py" ||
+     [ ! -f "$TARGET/.claude/hooks/guard-animation.py" ]; then
+    echo "   ! animation guard skipped: emil-design-eng or its hook is unavailable" >&2
+    SNIPPETS+=(--skip-animation)
+    n=$((n - 1))
+  fi
+  if [ "$PROTECT" -eq 1 ]; then SNIPPETS+=("$REPO_ROOT/hooks/settings-protect-main.json"); fi
+  echo "   🛡️  $n guard hooks → .claude/settings.json ($(merge_settings "${SNIPPETS[@]}"))"
 elif [ "$PROTECT" -eq 1 ]; then
   # --no-hooks --protect-main: the one guard asked for, nothing else. This is the
   # command onboard names when its protect-main question finds no guard script.
@@ -324,7 +360,7 @@ fi
 
 # AGENTS.md: a re-install refreshes the managed super-board block and touches
 # nothing outside its markers. No block yet → onboard writes it (with consent).
-if [ -f "$TARGET/AGENTS.md" ] && grep -q '^<!-- super-board:begin' "$TARGET/AGENTS.md"; then
+if [ -f "$TARGET/AGENTS.md" ] && project_path "$TARGET/AGENTS.md" && grep -q '^<!-- super-board:begin' "$TARGET/AGENTS.md"; then
   python3 "$REPO_ROOT/scripts/super-board-agents-md.py" block --root "$TARGET" \
     --template "$REPO_ROOT/skills/super-board/references/agents-md-block.md" \
     --version "$PACK_VERSION" >/dev/null 2>&1 \
@@ -336,7 +372,8 @@ if [ -f "$TARGET/CLAUDE.md" ] && ! grep -m1 -v '^[[:space:]]*$' "$TARGET/CLAUDE.
 fi
 
 # Upgrade record for onboard's 🔍 Checks (it migrates config, labels, columns).
-if [ -n "$PREV_VERSION" ] && [ "$PREV_VERSION" != "$PACK_VERSION" ]; then
+if [ -n "$PREV_VERSION" ] && [ "$PREV_VERSION" != "$PACK_VERSION" ] &&
+   project_path "$TARGET/.claude/super-board/upgrade.json"; then
   mkdir -p "$TARGET/.claude/super-board"
   python3 - "$TARGET/.claude/super-board/upgrade.json" "$PREV_VERSION" "$PACK_VERSION" $ADDED_SKILLS <<'PY'
 import json, sys, time

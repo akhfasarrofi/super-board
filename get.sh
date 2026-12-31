@@ -174,10 +174,18 @@ except Exception: print("")' 2>/dev/null || true)"
   # Quiet mode: install.sh prints only its "🔧 installing" group; the summary is ours.
   SUPER_BOARD_QUIET_NEXT=1 bash "$src/install.sh" ${pass[@]+"${pass[@]}"} "$target" || die "install.sh stopped with an error (see above). Nothing else was changed after that point." 1
   [ "$remove_emil" -eq 0 ] || return 0
+  local paths_check="$src/scripts/super-board-install-paths.py" outside_helpers=0
+  if [ -f "$paths_check" ] && ! python3 "$paths_check" "$target" \
+    "$target/.agents/skills" "$target/.claude/skills" "$target/.codex/skills" "$target/.opencode/skills"; then
+    outside_helpers=1
+    warn "helper skills skipped: a skill directory resolves outside the project."
+  fi
 
   # --- helper skills ----------------------------------------------------
   local helper_note
-  if [ "$helpers" -eq 0 ]; then
+  if [ "$outside_helpers" -eq 1 ]; then
+    helper_note="skipped — skill directory outside project"
+  elif [ "$helpers" -eq 0 ]; then
     case " $later " in
       *" node "*) helper_note="skipped — 🔍 Checks will fix this" ;;
       *) helper_note="skipped (--no-helper-skills)" ;;
@@ -204,7 +212,9 @@ except Exception: print("")' 2>/dev/null || true)"
 
   # --- security-audit (Cloudflare, standalone, run on demand) ------------
   local audit_note
-  if [ "$helpers" -eq 0 ]; then
+  if [ "$outside_helpers" -eq 1 ]; then
+    audit_note="skipped — skill directory outside project"
+  elif [ "$helpers" -eq 0 ]; then
     case " $later " in
       *" node "*) audit_note="skipped — 🔍 Checks will fix this" ;;
       *) audit_note="skipped (--no-helper-skills)" ;;
