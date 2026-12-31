@@ -1,8 +1,7 @@
 # super-board run — workflow backend contract
 
-Use the active config's `owner_display_name` for the `{owner_display_name}`
-placeholder in reports and blockers. Default to `Owner` for a missing, blank,
-or non-string value.
+Use the resolved owner display name in your prompt for report and blocker placeholders.
+For direct runs, follow [Writing standard](writing-standard.md).
 
 The DEFAULT backend (v1.6.0+): used when the active config sets
 `"worker_backend": "workflow"` or omits the key. The legacy bash dispatcher
@@ -254,9 +253,12 @@ Repeat until a done condition or halt gate fires:
    "Codex runs" above. The host check printing `claude` uses the Workflow tool; exit 65 or
    `opencode` never reaches Launch (see "Unknown host halts"). Workflow tool with
    `scriptPath: .claude/workflows/super-board-wave.js` and
-   `args: { configPath, cards, humanApprovesMerge, tier }` (`cards` hydrated after the planner: each
+   `args: { configPath, cards, humanApprovesMerge, ownerDisplayName, tier }` (`cards` hydrated after the planner: each
    carries `lane` and `labels`, and a `qa` card skips the Builder). Runs in the background; the
    orchestrator stays responsive. `humanApprovesMerge` comes from the config; when false the workflow serializes Review-lane agents (merge-race guard, execution side).
+   Set `ownerDisplayName` to the returned `owner_display_name` string from
+   `python3 .claude/bin/super-board-setup.py owner-name --config <config-path>`.
+   Pass the string as data in the Workflow arguments.
    `tier` is the run's model ladder: `'low'` when the user invoked
    `super-board run --low` (haiku/sonnet/opus by card complexity), `'high'`
    for `run --high` (opus for every card), omitted/`'medium'`
@@ -345,6 +347,7 @@ don't stall on prompts:
     "Bash(.claude/bin/super-board-github-read.py:*)",
     "Bash(python3 .claude/bin/super-board-verification-ready.py:*)",
     "Bash(python3 .claude/bin/super-board-skills-ready.py:*)",
+    "Bash(python3 .claude/bin/super-board-setup.py owner-name:*)",
     "Bash(bash .claude/bin/super-board-usage.sh:*)",
     "Bash(bash .claude/bin/super-board-throttle.sh:*)",
     "Bash(bash .claude/bin/super-board-codex-lane.sh:*)",

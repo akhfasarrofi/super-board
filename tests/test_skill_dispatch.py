@@ -104,6 +104,7 @@ output.write_text(json.dumps(result))
         host=[c for c in self.calls() if c['tool']=='codex']
         self.assertEqual(len(host),3)
         self.assertTrue(all('Resolved skill report:' in c['prompt'] for c in host))
+        self.assertTrue(all('blockers: "Owner".' in c['prompt'] for c in host))
         self.preserved()
 
     def test_removed_skill_after_wave_check_halts_before_worker(self):
@@ -223,13 +224,14 @@ dispatch_lane build 1
         config_dir = self.state / 'configs'; config_dir.mkdir()
         (config_dir / 'fixture.json').write_text(json.dumps(dict(project=dict(owner='fixture',number=1),
             base_branch='main',worker_backend='claude-p',max_workers=3,bot_identity='bot',
-            verify_commands=['git diff --check'],tick_seconds=1)))
+            verify_commands=['git diff --check'],tick_seconds=1,owner_display_name='  Release Lead  ')))
         self.tool('pgrep', 'import sys; sys.exit(1)')
         self.env['ROOT_FIXTURE'] = str(self.root)
-        self.tool('claude', """import json,os,signal,time
+        self.tool('claude', """import json,os,signal,sys,time
 from pathlib import Path
 root=Path(os.environ['ROOT_FIXTURE'])
 (root/'owned.pid').write_text(str(os.getpid()))
+(root/'owned.prompt').write_text(sys.argv[-1])
 (root/'.claude/skills/debugging-and-error-recovery/SKILL.md').unlink()
 (root/'owned.started').write_text('started')
 def stop(*args):
@@ -271,6 +273,7 @@ else:sys.exit('unexpected gh call: '+str(args))
         while not (self.root/'owned.stopped').exists() and __import__('time').monotonic()<deadline:
             __import__('time').sleep(.02)
         self.assertTrue((self.root/'owned.stopped').exists())
+        self.assertIn('blockers: "Release Lead".', (self.root/'owned.prompt').read_text())
         self.assertIsNone(unrelated.poll())
         self.assertTrue((self.state/'inflight/1').is_file())
         self.assertEqual((self.state/'approval.json').read_text(),'{"human":"existing"}')

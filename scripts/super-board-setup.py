@@ -8,6 +8,7 @@ so step 1 (Checks) can say "Fixed for you" without asking anything.
     super-board-setup.py fix     [--root DIR] [--pack DIR] [--no-helpers] [--dry-run]
                                                                        apply every must-have, then re-check
     super-board-setup.py migrate-config <config.json> [--dry-run]     old config keys → v3 keys
+    super-board-setup.py owner-name --config C                       resolved display name for lane prompts
     super-board-setup.py names   [--root DIR]                          two board-name suggestions
     super-board-setup.py branch  [--root DIR]                          branches, deploy source, recommendation
     super-board-setup.py board-rank    --owner O                       the user's boards, best column match first
@@ -1015,6 +1016,15 @@ def main(argv):
             if not dry and changes:
                 write_json(path, new)
             return out({"config": path, "changes": changes, "written": bool(changes and not dry)})
+        if cmd == "owner-name":
+            path = flag(rest, "--config")
+            if not path:
+                return 64
+            config = load_json(path)
+            if not isinstance(config, dict):
+                raise ValueError("owner-name needs a readable JSON config object")
+            name = config.get("owner_display_name")
+            return out({"owner_display_name": (name.strip() if isinstance(name, str) else "") or "Owner"})
         if cmd == "names":
             return out(names(root))
         if cmd == "branch":

@@ -37,7 +37,7 @@ const card = (number, status = 'Ready', extra = {}) => ({ number, status, title:
 const by = (out, n) => out.cards.find((c) => c.number === n)
 
 ;(async () => {
-  const { out, labels } = await run({ configPath: 'c.json',
+  const { out, labels, prompts } = await run({ configPath: 'c.json',
     cards: [card(1), card(2), card(3), card(4), card(5), card(6, 'Review')] }, {
       1: { verdict: 'proceed', detail: 'clean' },
       2: { verdict: 'hold', column: 'Blocked', detail: 'duplicate of merged PR #31' },
@@ -48,6 +48,7 @@ const by = (out, n) => out.cards.find((c) => c.number === n)
 
   // 1 — proceed builds.
   labels.includes('build:#1') || fail('#1 proceed must build')
+  prompts['build:#1'].includes('blockers: "Owner".') || fail('builder should receive the default owner')
   // 2 — hold never builds, and is reported as a pre-flight block in Blocked.
   labels.includes('build:#2') && fail('#2 hold must not build')
   ;(by(out, 2).lastLane === 'preflight' && by(out, 2).finalStatus === 'blocked' && by(out, 2).column === 'Blocked')
@@ -71,11 +72,13 @@ const by = (out, n) => out.cards.find((c) => c.number === n)
 
   // 8 — a qa-labelled Ready card skips Building: no pre-flight, no Builder, Tester first,
   //     told to move the card Ready → QA itself. Lane from the planner or from labels.
-  const qa = await run({ configPath: 'c.json', cards: [card(1, 'Ready', { lane: 'qa', labels: ['qa'] }), card(2, 'Ready', { labels: ['QA'] })] }, {})
+  const qa = await run({ configPath: 'c.json', ownerDisplayName: 'Release Lead', cards: [card(1, 'Ready', { lane: 'qa', labels: ['qa'] }), card(2, 'Ready', { labels: ['QA'] })] }, {})
   qa.labels.some((l) => l.startsWith('preflight')) && fail('qa cards must not pre-flight')
   qa.labels.some((l) => l.startsWith('build')) && fail('qa cards must not build')
   ;(qa.labels.includes('qa:#1') && qa.labels.includes('qa:#2')) || fail('qa Ready cards go to QA: ' + qa.labels)
   ;/Ready → QA/.test(qa.prompts['qa:#1']) || fail('the Tester must be told to move a qa card Ready → QA')
+
+  qa.prompts['qa:#1'].includes('blockers: "Release Lead".') || fail('tester should receive the configured owner')
 
   // 9 — bug, feature and no label all build; the classifier keeps a label and labels a bare card.
   const mix = await run({ configPath: 'c.json', cards: [card(3, 'Ready', { lane: 'build', labels: ['bug'] }), card(4)] },

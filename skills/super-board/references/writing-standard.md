@@ -1,12 +1,13 @@
 # Writing standard
 
 In issue comments, PR reports, block reasons, and summaries, replace
-`{owner_display_name}` with the active board config's `owner_display_name`.
-Use `Owner` if the value is missing, blank, or isn't a string.
+`{owner_display_name}` with the resolved display name in the worker prompt. When working directly
+with a board config, use `super-board-setup.py owner-name --config <config-path>`.
+Without a board config, use `Owner`.
 
 One format for everything super-board writes: commits, PR bodies, tickets, comments, the
 AGENTS.md block. It applies in the super-board repo and in every project super-board is
-installed into. A host repo with its own commit style ({owner_display_name}OS root) keeps it outside the pack.
+installed into. A host repo with its own commit style (such as the EricOS root) keeps it outside the pack.
 
 Every template in this pack points here. Change the format here first, then the templates.
 

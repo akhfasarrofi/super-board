@@ -60,7 +60,7 @@ Runs only when a commit group touches `supabase/` (migrations, schema, functions
 
 1. Run `git pull --no-rebase`. Merge, never rebase.
 2. No conflict: go to Push.
-3. Conflict: use the `resolving-merge-conflicts` skill when it is installed.
+3. Conflict: use the `agent-skills:git-workflow-and-versioning` skill when it is installed.
 4. Without it, resolve hunk by hunk and keep both sides' intent.
 5. NEVER use `-X ours`, `-X theirs`, `git checkout --ours/--theirs` on a whole file, or delete
    a side to make the conflict go away.

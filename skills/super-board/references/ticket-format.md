@@ -1,8 +1,8 @@
 # Ticket format
 
 Canonical copy of the super-board ticket format, from `writing-standard.md` § 3. Onboard writes
-it into the target's `docs/agents/issue-tracker.md` under `## Ticket format` (the file
-`/to-tickets` reads); the AGENTS.md block only links there, so there is one copy to keep current.
+it into the target's `docs/agents/issue-tracker.md` under `## Ticket format` for attended
+planning. The AGENTS.md block links there.
 
 ```markdown
 ## Problem
@@ -40,7 +40,7 @@ it into the target's `docs/agents/issue-tracker.md` under `## Ticket format` (th
 | Blocked by | `- #N — why` bullets, or a bare `- None.` · NEVER "None — but #N first" |
 | Labels | `money`, `auth`, `schema` route the merge to a human (merge_policy) · `schema` = destructive only (DROP/TRUNCATE/RENAME); additive migrations need no label |
 | Human-only step | a `needs-you: <command>` line in the PR body → 🙋 Blocked until done |
-| Size | one card = one PR under 400 changed lines (`merge_policy.auto_max_lines`) · bigger → split with `/to-tickets` |
+| Size | one card = one PR under 400 changed lines (`merge_policy.auto_max_lines`) · bigger → split with `agent-skills:planning-and-task-breakdown` |
 
 For recurring PR fixes, keep these sections. Context names the permitting shared boundary
 and prior failing input/action; Evidence cites the prior PRs/findings. Fix names the intended

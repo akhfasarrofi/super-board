@@ -122,7 +122,7 @@
   // in the session allowlist (onboard offers both as a diff) — without it every Reviewer stalls on an approval prompt
   // and nothing lands. See references/run-workflow.md → "Mid-run permission prompts".
   // Human-facing owner name in lane reports and block messages. Default "Owner"
-  // when absent or blank. GitHub identities and merge permissions use their existing fields.
+  // when absent, blank, or not a string. GitHub identities and merge permissions use their existing fields.
   "owner_display_name": "Owner",
 
   "human_approves_merge": false,

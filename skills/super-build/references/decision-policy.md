@@ -90,7 +90,7 @@ The type labels below are the ones this system already files: `super-qa` stamps
 | `refactor` | `agent-skills:api-and-interface-design` → `agent-skills:test-driven-development` |
 | `tech-debt` | `agent-skills:api-and-interface-design` → `agent-skills:test-driven-development` |
 | `tests` | `agent-skills:test-driven-development` (no product code — mechanics only) |
-| `docs` | none of the above; **skip `tdd`** — there is no behaviour to pin |
+| `docs` | none of the above; **skip `test-driven-development`** — there is no behaviour to pin |
 | *(no type label)* | `agent-skills:test-driven-development` |
 
 Order matters where it is listed: diagnose before you write the red test, and
@@ -137,7 +137,7 @@ fails, apply this fallback and carry on:
 5. Mark a deliberate corner with a `ponytail:` comment naming its ceiling.
 
 Ponytail picks *how little* to write. It never overrides an acceptance
-criterion, the `tdd` red test, or the decision ladder below.
+criterion, the `test-driven-development` red test, or the decision ladder below.
 
 ## The decision ladder
 
@@ -209,7 +209,7 @@ label the issue `human-gated`, leave the worktree intact, and exit non-zero when
 - The issue itself is unclear about what "fixed" means.
 - The fix is correct but would break a public contract or a downstream consumer.
 - The acceptance check finds a gap you cannot close within the issue's scope.
-- You find yourself wanting `grilling`, `shape`, or `clarify` — the ticket
+- You need the Owner to clarify intent — the ticket
   needed a human before the loop started.
 
 Halts here cost less than a regression in production. When the work so far is

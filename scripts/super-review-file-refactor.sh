@@ -162,7 +162,7 @@ trap 'rm -f "$BODY_TMP"' EXIT
   echo "**Recommendation strength:** ${STRENGTH}"
   echo
   echo "_Filed by Super Review. Not a merge blocker — the PR that surfaced this merged._"
-  echo "_Run \`improve-codebase-architecture\` against this card to design the fix._"
+  echo "_Run \`agent-skills:api-and-interface-design\` against this card to design the fix._"
   echo
   echo "$STAMP"
 } > "$BODY_TMP"

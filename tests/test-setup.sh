@@ -41,6 +41,16 @@ for helper in super-board-approval.py super-board-github-read.py super-board-pro
   echo "$OUT" | q '.missing == []' || fail "repair must leave no missing scripts: $OUT"
 done
 
+# Resolve the display label independently of the GitHub Project login.
+printf '%s\n' '{"project":{"owner":"fixture-org"},"owner_display_name":"  Project Lead  "}' > "$WORK/owner.json"
+python3 "$SETUP" owner-name --config "$WORK/owner.json" | q '.owner_display_name == "Project Lead"' \
+  || fail "custom display name should be trimmed"
+for config in '{}' '{"owner_display_name":"  "}' '{"owner_display_name":42}' '{"owner_display_name":null}'; do
+  printf '%s\n' "$config" > "$WORK/owner.json"
+  python3 "$SETUP" owner-name --config "$WORK/owner.json" | q '.owner_display_name == "Owner"' \
+    || fail "missing or unusable display name should default to Owner"
+done
+
 # 2 — upgrade: an older super-board (VERSION 1.8.2, removed skill folders, a qa-only
 #     config with Skipped, old collect keys, telegram) is detected and upgraded with
 #     no question, backed up first, and listed as "Upgraded for you".

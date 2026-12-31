@@ -269,15 +269,14 @@ not a reason to hold a green PR hostage.
                       │
                       └─→ super-review-file-refactor.sh
                               label: refactor · column: Backlog
-                              → you run improve-codebase-architecture
-                                against it later, at a desk
+                              → design the fix in a separate pass
+                                with api-and-interface-design
 ```
 
 File one when the diff leaves a module whose **interface is nearly as complex as its
 implementation**, puts a **seam** somewhere a caller has to work around, or spreads
-behaviour across call sites so a future fix has no **locality**. Use the
-`codebase-design` glossary terms exactly — a card that says "this feels messy" is a card
-nobody can action.
+behaviour across call sites so a future fix has no **locality**. Describe the affected interface, boundary, or coupling
+with `agent-skills:api-and-interface-design` and cite a concrete caller or file.
 
 Do **not** file one for: style, naming a future refactor might rename anyway, anything an
 existing ADR in `docs/adr/` already settled, or a shape the issue's acceptance criteria

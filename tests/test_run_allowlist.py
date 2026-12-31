@@ -20,7 +20,7 @@ CALLERS = [
 # Not on the base list on purpose: the legacy dispatcher is spawned by the user, and the
 # merge gate is offered with the merge lines (onboard -> Permissions), listed below the base.
 EXEMPT = {"super-board-run.sh"}
-REF = re.compile(r"(?:(bash|python3|source) )?\.claude/bin/([A-Za-z0-9_-]+\.(?:sh|py))")
+REF = re.compile(r"(?:(bash|python3|source) )?\.claude/bin/([A-Za-z0-9_-]+\.(?:sh|py))( owner-name\b)?")
 RULE = re.compile(r'"(Bash\([^"]*\))"')
 
 failures = []
@@ -48,18 +48,22 @@ def covered(script, form, pool):
 
 
 for path in CALLERS:
-    for form, script in set(REF.findall(path.read_text())):
+    for form, script, subcommand in set(REF.findall(path.read_text())):
         if script in EXEMPT:
             continue
         pool = rules if script == "super-board-merge-gate.sh" else base_rules
-        check(covered(script, form or None, pool),
-              f"{path.relative_to(ROOT)} calls {(form + ' ') if form else ''}.claude/bin/{script}"
+        check(covered(script + subcommand, form or None, pool),
+              f"{path.relative_to(ROOT)} calls {(form + ' ') if form else ''}.claude/bin/{script}{subcommand}"
               " but the run allowlist has no rule for it")
 
 for rule in ("Bash(python3 .claude/bin/super-board-github-read.py:*)",
              "Bash(.claude/bin/super-board-github-read.py:*)"):
     check(rule in base_rules, f"base allowlist misses {rule}")
 
+check("Bash(python3 .claude/bin/super-board-setup.py owner-name:*)" in base_rules,
+      "base allowlist must scope owner-name to its read-only subcommand")
+check("Bash(python3 .claude/bin/super-board-setup.py:*)" not in base_rules,
+      "base allowlist must not grant setup mutations")
 check(re.search(r'claude -p "/super-board run"', section) is not None,
       "run-workflow.md must say whether claude -p \"/super-board run\" is supported")
 check(".claude/super-board/" in section and ".claude/worktrees/" in section,

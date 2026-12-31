@@ -23,8 +23,8 @@ column each card is in.
 ```mermaid
 flowchart LR
   collect["/super-collect<br/>sentry · posthog · issues · PRs · architecture"] --> findings["findings doc"]
-  findings --> spec["/to-spec → /to-tickets"]
-  spec -->|"1–5 tickets"| impl["/implement-spec"]
+  findings --> spec["agent-skills:spec-driven-development → agent-skills:planning-and-task-breakdown"]
+  spec -->|"1–5 tickets"| impl["agent-skills:incremental-implementation"]
   spec -->|"6+ tickets"| backlog["Backlog"]
   backlog -->|"/super-board lint, then you"| ready["Ready"]
   ready --> build["Building<br/>super-build: worktree + draft PR"]
@@ -95,7 +95,7 @@ card dropped on purpose is closed as not planned and moved to Done with a 🤷 c
 | `/super-build` | `Ready` → `QA`. Worktree, smallest safe change, draft PR. |
 | `/super-qa` | `QA` → `Review`. Tests per AC, test-gap check, screenshots/logs/HARs on the PR, or a bounce with a rebuild label. Off-ticket findings file as `source:qa` cards. |
 | `/super-review` | `Review` → `Done`. Re-runs the Tester's tests, adversarial truth-check, merges through the gate or hands to a human. On a re-review it first checks every finding from its last report. Shape problems are filed to `Backlog`, never blocked on. |
-| `/super-collect` | Finding problems in Sentry, PostHog, unboarded issues, recurring PR problems and architecture, each checked by one verifier, then one findings doc for `/to-spec` and `/to-tickets` (1–5 tickets → `/implement-spec`, 6+ → `Backlog`). |
+| `/super-collect` | Finding problems in Sentry, PostHog, unboarded issues, recurring PR problems and architecture, each checked by one verifier, then one findings doc for `agent-skills:spec-driven-development` and `agent-skills:planning-and-task-breakdown` (1–5 tickets → `agent-skills:incremental-implementation`, 6+ → `Backlog`). |
 | `/ui-refine-loop` | Polishing one page or component, standalone: Impeccable check → fix rounds ending in a draft PR. The board never runs it. |
 | `/git-sync` | Secondary helper: commit per logical change, merge-pull, push without force. |
 | `/visual` | Secondary helper: a visual recap or plan. Merged-worktree cleanup is a hook (`hooks/cleanup-wt.py`): the merge gate runs it after each merge and SessionStart runs it when a base moved. |
@@ -151,10 +151,8 @@ Assignment happens when the ticket is written, not at runtime: super-build route
 **type label**, the same `bug` / `feature` / `ux` / `tests` / `docs` / `tech-debt` labels super-qa
 files, plus `refactor` from super-review. A `Skills:` line in a ticket body replaces its label's row.
 
-**Interactive-only, never in a lane:** `grilling`, `shape`, `clarify` and
-`improve-codebase-architecture`. They prompt, wait or open a browser. They belong to
-`super-board lint` and to you at a keyboard. A worker that wants one is telling you the ticket
-needed a human before the loop started.
+Keep Addy's spec and task-breakdown skills in attended planning. In a lane,
+use the board's human gate for decisions that need the Owner.
 
 ## The six agentic patterns, mapped
 
@@ -283,7 +281,7 @@ Every key, with notes: `skills/super-board/references/config-schema.json`.
 Three layers, three questions. None substitutes for another.
 
 ```
-  tdd          →  how do I write a test worth having?     discipline
+  test-driven-development  →  how do I write a test worth having?
   the ladder   →  which layer does the defect live at?    placement
   vitest |        how do I express it in this repo?       mechanics
   playwright

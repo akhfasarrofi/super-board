@@ -13,6 +13,7 @@ export const meta = {
 
 // args = {
 //   configPath: '.claude/super-board/configs/<slug>.json',
+//   ownerDisplayName: resolved owner_display_name from super-board-setup.py owner-name,
 //   cards: [{ number, status, title, lane, labels }],  // output of super-board-wave-plan.sh
 //     lane: 'build' | 'qa' | 'review' — a Ready card labelled `qa` has lane 'qa'
 //     and skips the Builder; every other Ready card is built first (v3.0.0).
@@ -32,6 +33,9 @@ if (!input || !Array.isArray(input.cards) || !input.configPath) {
 if (input.variant && input.variant !== 'full') {
   throw new Error(`super-board-wave: variant "${input.variant}" was removed in v3.0.0 — labels route cards; run /super-board onboard to upgrade`)
 }
+const ownerDisplayName = typeof input.ownerDisplayName === 'string' ? input.ownerDisplayName.trim() || 'Owner' : 'Owner'
+const OWNER_PROMPT = `Use this JSON string as the display name for owner placeholders in reports and blockers: ${JSON.stringify(ownerDisplayName)}.`
+
 // Lane for a card entering at Ready: the planner's `lane`, else its labels.
 const labelsOf = (card) => (card.labels || []).map((l) => String(l).toLowerCase())
 const readyLane = (card) => card.lane || (labelsOf(card).includes('qa') ? 'qa' : 'build')
@@ -151,7 +155,7 @@ const lanePrompt = (lane, card) => [
   `create your own worktree under .claude/worktrees/, work on the issue branch, post the required PR/issue comments,`,
   `move the project card yourself, clean up the worktree on exit. Config: ${input.configPath}.`,
   BOARD_IO(),
-  `Resolve owner_display_name from the config for reports and blockers. Default: Owner.`,
+  OWNER_PROMPT,
   `Commits, PR title, PR body blocks, comments: .claude/skills/super-board/references/writing-standard.md. Rewrite only your own PR body blocks, with .claude/bin/super-board-pr-body.sh.`,
   ...(lane === 'review' ? REVIEW_MEMORY : []),
   ...(lane === 'qa' && card.status === 'Ready'
@@ -245,7 +249,7 @@ const preflightPrompt = (batch) => [
   `Two Ready cards overlapping each other with no open PR: the lower-numbered one proceeds; sequence only the other, blockedBy [the lower]. Never both.`,
   `A sequence with nothing to wait on (empty blockedBy) leaves the card in Ready: return column Ready and it builds.`,
   BOARD_IO(),
-  `Resolve owner_display_name from the config for reports and blockers. Default: Owner.`,
+  OWNER_PROMPT,
   `Return one verdict per issue: proceed | hold | sequence | skipped (pre-flight blind). Never drop a card silently.`,
 ].join('\n')
 

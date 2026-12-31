@@ -28,7 +28,7 @@ The orchestrator needs to know which project board to read.
 Reads `Ready` from the repo's feature project. Resolution order:
 
 1. **`BUILD_LOOP_PROJECT`** env var — project number (e.g. `2`)
-2. **`BUILD_LOOP_OWNER`** env var — project owner (e.g. `{owner_display_name}TechPro`)
+2. **`BUILD_LOOP_OWNER`** env var — GitHub Project owner login (e.g. `example-org`)
 3. **Auto-discovery fallback:** if env vars unset, run `gh project list --owner $(gh repo view --json owner -q .owner.login) --format json` and pick the project whose `title` matches the repo name, or the only open project if there's exactly one.
 
 Surface: `🎯 Reading project: <owner>/<title> (#<n>), column "Ready"`.
@@ -262,7 +262,7 @@ Check `git diff --shortstat origin/<base>...HEAD` (minus excluded files) before 
 change grows past the cap mid-build, **stop — do not push on**. Commit and push what you have on
 the branch, leave the PR as a draft, and post a PR comment proposing the split: the vertical
 slices (each thin end to end, under the cap, with its own ACs), which slice this PR keeps, and
-`/to-tickets` as the way to file the rest. Then move the card to Blocked with `❓` ("too big —
+which slices the Owner should file separately. Then move the card to Blocked with `❓` ("too big —
 split proposed in PR #<P>", `block-template.md`). Never pad past the cap to "finish" the ticket.
 
 ### Lifecycle (Builder, rebuild)

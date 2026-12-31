@@ -28,40 +28,17 @@ on missing requirements and recheck each conditional helper before use.
    - Exit non-zero.
    - The orchestrator will detect this in the log, add the `human-gated` label to the issue, and notify the user.
 
-4. **Skill selection.** Resolve in this order, and stop at the first that applies.
+4. **Skill selection.** Use the Build chain from the readiness report.
+   The gate applies the issue's `Skills:` override or its type-label route,
+   then adds the required checks. Read the report's `resolved_path` files
+   and apply its declared fallbacks before editing. The
+   [decision policy](decision-policy.md) defines the route and inline checks.
 
-   **a. An explicit `Skills:` line in the issue body wins outright.** It replaces
-   the label row below; it does not extend it. Examples:
-   - `Skills: agent-skills:test-driven-development, verification-before-completion`
-   - `Skills: agent-skills:debugging-and-error-recovery, agent-skills:test-driven-development`
-
-   **b. Otherwise route on the issue's type label** — the full table with its
-   caveats is `references/decision-policy.md` → "Label routing":
-
-   | Type label | Load, in this order |
-   | --- | --- |
-   | `bug` | `diagnosing-bugs` → `tdd` |
-   | `feature` | `implement` → `tdd` → `codebase-design` |
-   | `ux` | `implement` → `tdd` |
-   | `refactor` / `tech-debt` | `codebase-design` → `tdd` |
-   | `tests` | `tdd` |
-   | `docs` | none — **skip `tdd`**, there is no behaviour to pin |
-   | *(none)* | `tdd` |
-
-   Multiple type labels → first matching row, top to bottom.
-
-   **On top of the row, always:** `ponytail:ponytail` (full) before the first line of
-   code — if the plugin is not installed, apply the five-line fallback in
-   `references/decision-policy.md` → "Simplest solution first"; `verification-before-completion` before the
-   final commit, and `agent-skills:code-review-and-quality` once against your own diff
-   (see 6a). **When the situation calls for it:** `vitest` or
-   `playwright-best-practices` — picked by the localisation ladder in
-   `references/decision-policy.md`, **never by label**; `testing-strategy` when
-   coverage scope is open; `resolving-merge-conflicts` on a live conflict.
-
-   Invoke each via the Skill tool BEFORE writing any code. `tdd` tells you how to
-   write a test worth having; the ladder tells you which layer to write it at.
-   Reaching straight for an e2e spec skips the ladder.
+   For a live conflict, recheck readiness with
+   `--require agent-skills:git-workflow-and-versioning` before using that
+   helper. Use the same recheck for other conditional helpers. Apply the
+   test localisation ladder to choose coverage and placement. Use the
+   human gate if a helper requires input or approval.
 
 4b. **Docs before outside-tool code.** If the issue touches a third-party API/SDK/CLI/service,
    a dependency or framework upgrade, or auth/billing, read the current official docs for the
