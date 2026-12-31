@@ -57,6 +57,15 @@ TARGET="${TARGET:-$PWD}"
 # hook, not a skill: it ships with the guard hooks below.
 PRIMARY_SKILLS="super-board super-build super-qa super-review super-collect"
 SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review"
+EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
+ALL_SKILLS="$PRIMARY_SKILLS $SECONDARY_SKILLS $EMIL_SKILLS"
+
+skill_source() {
+  case " $EMIL_SKILLS " in
+    *" $1 "*) printf '%s\n' "$REPO_ROOT/vendor/emilkowalski/skills/$1" ;;
+    *) printf '%s\n' "$REPO_ROOT/skills/$1" ;;
+  esac
+}
 
 if [ ! -d "$TARGET" ]; then
   echo "target directory not found: $TARGET" >&2
@@ -102,7 +111,7 @@ for d in "$SHARED/skills/super-board" "$TARGET/.claude/skills/super-board"; do
 done
 ADDED_SKILLS=""
 if [ -n "$PREV_VERSION" ]; then
-  for skill in $PRIMARY_SKILLS $SECONDARY_SKILLS; do
+  for skill in $ALL_SKILLS; do
     [ -e "$SHARED/skills/$skill" ] || [ -e "$TARGET/.claude/skills/$skill" ] || ADDED_SKILLS="$ADDED_SKILLS $skill"
   done
 fi
@@ -113,15 +122,18 @@ echo "🔧 installing"
 # Resolve all skill paths before replacing anything. A destination can contain
 # the pack (or a linked source skill); clearing it would destroy our input.
 # A destination inside its source would instead recursively copy into itself.
-python3 - "$REPO_ROOT" "$TARGET" "$HOSTS" $PRIMARY_SKILLS $SECONDARY_SKILLS <<'PY'
+SKILL_SOURCES=()
+for skill in $ALL_SKILLS; do SKILL_SOURCES+=("$(skill_source "$skill")"); done
+python3 - "$REPO_ROOT" "$TARGET" "$HOSTS" "${SKILL_SOURCES[@]}" <<'PY'
 from pathlib import Path
 import sys
 
 root = Path(sys.argv[1]).resolve()
 target = Path(sys.argv[2])
 folders = [".agents"] + ["." + h for h in sys.argv[3].split()]
-for skill in sys.argv[4:]:
-    src = (root / "skills" / skill).resolve()
+for source in map(Path, sys.argv[4:]):
+    skill = source.name
+    src = source.resolve()
     for folder in folders:
         dest = (target / folder / "skills" / skill).resolve()
         if src == dest:
@@ -139,7 +151,7 @@ mkdir -p "$SHARED/skills" "$SHARED/bin" "$SHARED/workflows"
 # keeps the project's chosen layout instead of replacing it with a plain copy.
 # Returns 1 when the skill was skipped.
 install_skill() {
-  local skill="$1" dest="$2" note="" resolved
+  local skill="$1" dest="$2" src="$3" note="" resolved
   if [ -L "$dest" ]; then
     # `cd -P` walks the link to its physical target in one step. Do NOT rebuild
     # the path from `readlink` output: `cd ""` SUCCEEDS in bash, so an empty
@@ -166,7 +178,7 @@ install_skill() {
 
   # A self-vendored project can expose this very source through one or more
   # links. There is nothing to copy in that case; clearing dest erases src too.
-  if [ "$REPO_ROOT/skills/$skill" -ef "$dest" ]; then
+  if [ "$src" -ef "$dest" ]; then
     echo "   ✓ $skill already uses the source directory"
     return 0
   fi
@@ -174,7 +186,7 @@ install_skill() {
   # Replace the contents, not the directory itself, so a symlink stays a symlink.
   mkdir -p "$dest"
   rm -rf "${dest:?}/"* 2>/dev/null || true
-  cp -R "$REPO_ROOT/skills/$skill/." "$dest/"
+  cp -R "$src/." "$dest/"
   [ -z "$note" ] || echo "   ✓ $skill$note"
 }
 
@@ -206,7 +218,7 @@ link_entry() {
   [ -e "$shared" ] || return 0
   [ "$dest" -ef "$shared" ] && return 0
   if [ -L "$dest" ]; then
-    if [ "$kind" = dir ]; then install_skill "$name" "$dest" || true
+    if [ "$kind" = dir ]; then install_skill "$name" "$dest" "$src_in_pack" || true
     elif [ ! "$dest" -ef "$src_in_pack" ]; then copy_file "$src_in_pack" "$dest"
     fi
     return 0
@@ -218,12 +230,13 @@ link_entry() {
   if [ "$kind" = dir ]; then mkdir -p "$dest" && cp -R "$shared/." "$dest/"; else cp "$shared" "$dest"; fi
 }
 
-for skill in $PRIMARY_SKILLS $SECONDARY_SKILLS; do
-  if [ ! -d "$REPO_ROOT/skills/$skill" ]; then
+for skill in $ALL_SKILLS; do
+  source=$(skill_source "$skill")
+  if [ ! -d "$source" ]; then
     echo "    ✗ missing $skill in repo — skipping" >&2
     continue
   fi
-  install_skill "$skill" "$SHARED/skills/$skill" || true
+  install_skill "$skill" "$SHARED/skills/$skill" "$source" || true
 done
 
 SCRIPTS="super-board-project-verifier.py super-board-skills-ready.py super-board-calibration.py super-board-verification-ready.py super-board-github-read.py super-board-collect-state.py super-board-run.sh super-board-gh-guard.sh super-board-card.sh super-board-status.py super-board-wave-plan.sh super-board-lane.sh super-board-codex-lane.sh super-board-codex-wave.sh super-board-deps.sh super-board-preflight.sh super-board-merge-gate.sh super-board-merge-policy.py super-board-approval.py super-board-env-check.sh super-board-agents-md.py super-board-settings.py super-board-setup.py super-board-usage.sh super-board-throttle.sh super-board-host.sh super-board-pr-body.sh super-review-file-refactor.sh super-qa-file-bug.sh super-board-stop.sh"
@@ -264,8 +277,8 @@ for host in $HOSTS; do
     mkdir -p "$TARGET/.$host/$group"
     rel=$(relpath "$SHARED/$group" "$TARGET/.$host/$group")
     case "$group" in
-      skills) for skill in $PRIMARY_SKILLS $SECONDARY_SKILLS; do
-                link_entry "$host" skills "$skill" "$REPO_ROOT/skills/$skill" dir "$rel"; done ;;
+      skills) for skill in $ALL_SKILLS; do
+                link_entry "$host" skills "$skill" "$(skill_source "$skill")" dir "$rel"; done ;;
       bin) for script in $SCRIPTS; do link_entry "$host" bin "$script" "$REPO_ROOT/scripts/$script" file "$rel"; done ;;
       workflows) for wf in $WORKFLOWS; do link_entry "$host" workflows "$wf" "$REPO_ROOT/workflows/$wf" file "$rel"; done ;;
       hooks) for h in $HOOK_FILES; do link_entry "$host" hooks "$h" "$REPO_ROOT/hooks/$h" file "$rel"; done ;;
