@@ -27,8 +27,9 @@ echo "$*" >> "$NPX_LOG"
 [ "${ADDY_INSTALL_MODE:-}" != no-files ] || exit 0
 shift 5
 while [ "$1" != -a ]; do
-  mkdir -p ".claude/skills/$1"
-  printf 'upstream fixture\n' > ".claude/skills/$1/SKILL.md"
+  mkdir -p ".agents/skills/$1" .claude/skills
+  printf 'upstream fixture\n' > ".agents/skills/$1/SKILL.md"
+  ln -s "../../.agents/skills/$1" ".claude/skills/$1"
   shift
 done
 EOF
@@ -38,6 +39,9 @@ chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH"
 export NPX_LOG="$WORK/npx.log"
 export HOME="$WORK/home"; mkdir -p "$HOME"   # keep the real ~/.claude/skills out of the "already present" check
+
+unset CODEX_HOME SUPER_BOARD_SKILLS_HOME SUPER_BOARD_SKILLS_CATALOG
+export SUPER_BOARD_HOST=claude
 
 bash -n "$GET" || fail "get.sh has a syntax error"
 
@@ -79,7 +83,7 @@ bash "$GET" --no-hooks --no-helper-skills --target "$T" >/dev/null 2>&1 || fail 
 T="$WORK/t4"; mkdir -p "$T"; : > "$NPX_LOG"
 mkdir -p "$T/.claude/skills"
 for skill in $ADDY_SKILLS; do
-  cp -R "$WORK/t1/.claude/skills/$skill" "$T/.claude/skills/"
+  cp -R "$WORK/t1/.agents/skills/$skill" "$T/.claude/skills/"
 done
 printf '{"skills":{"security-audit":{"source":"cloudflare/security-audit-skill"}}}\n' > "$T/skills-lock.json"
 out=$(bash "$GET" --target "$T" 2>&1) || fail "install with helpers present failed"
@@ -142,4 +146,41 @@ printf '%s\n' "$out" | grep -q '✗ node' || fail "missing node should be marked
 printf '%s\n' "$out" | grep -q '^🧠 helper skills: skipped — 🔍 Checks will fix this$' || fail "helper line should defer to Checks: $out"
 printf '%s\n' "$out" | grep -q '^🔒 security-audit: skipped — 🔍 Checks will fix this$' || fail "security-audit line should defer to Checks: $out"
 
-echo "PASS: test-get.sh (11 cases)"
+# 10 — Claude-only user helpers cannot satisfy a Codex install.
+test_codex_host() {
+  local target="$WORK/t10" home="$WORK/claude-only" skill out
+  mkdir -p "$target"
+  : > "$NPX_LOG"
+  for skill in $ADDY_SKILLS; do
+    mkdir -p "$home/.claude/skills/$skill"
+    printf 'Claude-only fixture\n' > "$home/.claude/skills/$skill/SKILL.md"
+  done
+  out=$(HOME="$home" bash "$GET" --hosts=codex --target "$target" 2>&1)
+  grep -q 'add addyosmani/agent-skills' "$NPX_LOG" ||
+    fail "Claude-only helpers prevented Codex installation: $out"
+  printf '%s\n' "$out" | grep -q '^🧠 helper skills: installed$' ||
+    fail "Codex helper install summary is wrong: $out"
+  HOME="$home" python3 "$target/.claude/bin/super-board-skills-ready.py" --root "$target" --host codex --profile setup >/dev/null ||
+    fail "Codex cannot resolve the installed helpers"
+}
+
+# 11 — the downloaded ref decides which helper pack to install.
+test_legacy_ref() {
+  local target="$WORK/t11" pack="$WORK/src/super-board-test" out
+  mkdir -p "$target"
+  : > "$NPX_LOG"
+  printf '#!/usr/bin/env bash\nnpx -y skills@latest add mattpocock/skills --skill "*" -a claude-code -y\n' > "$pack/get.sh"
+  tar -czf "$WORK/legacy.tgz" -C "$WORK/src" super-board-test
+  out=$(SUPER_BOARD_TARBALL="file://$WORK/legacy.tgz" bash "$GET" --ref v3.1.2 --target "$target" 2>&1)
+  grep -Fxq -- "-y skills@latest add mattpocock/skills --skill * -a claude-code -y" "$NPX_LOG" ||
+    fail "old ref did not fetch Matt Pocock helpers: $out"
+  ! grep -q 'add addyosmani/agent-skills' "$NPX_LOG" ||
+    fail "old ref fetched Addy helpers"
+}
+
+regressions=0
+(test_codex_host) || regressions=1
+(test_legacy_ref) || regressions=1
+[ "$regressions" -eq 0 ] || exit 1
+
+echo "PASS: test-get.sh (13 cases)"
