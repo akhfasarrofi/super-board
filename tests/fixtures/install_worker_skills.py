@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 NAMES = ['super-board','super-build','super-qa','super-review','super-collect','visual','git-sync','ui-refine-loop','pr-security-review',
-         'tdd','implement','codebase-design','code-review','diagnosing-bugs','verification-before-completion','testing-strategy']
+         'test-driven-development','incremental-implementation','api-and-interface-design','code-review-and-quality','debugging-and-error-recovery']
 for root in sys.argv[1:]:
     for surface in ['.agents/skills', '.claude/skills']:
         for name in NAMES:

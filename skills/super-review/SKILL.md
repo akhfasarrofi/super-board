@@ -61,7 +61,7 @@ If the input is ambiguous, default to reviewing the current branch against its u
    - Then read their claims and check each one against the code and test output, the same
      way you check your own hypotheses. A claim is a lead, not evidence.
    - Read the diff and the affected modules.
-   - Load `mattpocock-skills:codebase-design` and read the diff through its vocabulary
+   - Load `agent-skills:api-and-interface-design` and read the diff through its vocabulary
      — **module**, **interface**, **depth**, **seam**, **adapter**, **leverage**,
      **locality**. Ask the shape question the diff raises: does this land behind a
      small interface, or does it widen one? Apply the deletion test to anything the
@@ -147,7 +147,7 @@ remembers"); R-ids never change.
 Did: <scope reviewed · base · verification command + result>
 ✅ Done: <prior findings fixed, hypotheses that held — each with file:line or command>
 ❌ Not done: <open findings by id, or what you could not verify and why>   (omit when nothing)
-Next: <builder | qa | Eric | none>
+Next: <builder | qa | {owner_display_name} | none>
 
 | ID | Owner | Class | Where | Finding | Status |
 |---|---|---|---|---|---|
@@ -158,18 +158,18 @@ Next: <builder | qa | Eric | none>
 ```
 
 - Owner: `builder` (Super Build) · `qa` (Super QA) · `ui` (UI ticket; a human runs
-  `/ui-refine-loop`) · `Eric` (human gate).
+  `/ui-refine-loop`) · `{owner_display_name}` (human gate).
 - Mark `blocker` or `should fix` in the Finding cell. Over-engineering is always `should fix`.
 - Deepening opportunities filed with `super-review-file-refactor.sh` get a row with Status
   `filed #<issue>`.
-- Human gates: the header says `🙋 human-gated` and `Next: Eric`; the decision goes in a row.
+- Human gates: the header says `🙋 human-gated` and `Next: {owner_display_name}`; the decision goes in a row.
 
 For short summaries (wave reports), keep it phone-friendly:
 
 ```markdown
 [reviewer] [report] 🛑 blocked · PR #123
 Did: `npm test -- --run imports` green
-❌ Not done: R1 functional bug → qa · R2 schema decision → Eric
+❌ Not done: R1 functional bug → qa · R2 schema decision → {owner_display_name}
 Next: qa
 ```
 
@@ -240,23 +240,19 @@ Super Review is done when one of these is true:
 
 The reviewer loads three skills, all scoped to the diff:
 
-- `mattpocock-skills:code-review` — the two-axis review. **Standards** (does the diff
-  follow this repo's documented standards, plus the Fowler smell baseline) and **Spec**
-  (does it implement the originating issue's acceptance criteria). Always pass the fixed
-  point explicitly — `git merge-base HEAD origin/<base>` — so it never stops to ask for
-  one. A Spec-axis finding that contradicts the AC is a Blocker, not a nit.
-- `mattpocock-skills:codebase-design` — the deep-module vocabulary used in step 2 and in
+- `agent-skills:code-review-and-quality` — check correctness, project conventions,
+  maintainability, and risk on the diff from `git merge-base HEAD origin/<base>`.
+  Independently [verify each acceptance criterion](../super-build/references/decision-policy.md#verify-acceptance-criteria)
+  against the diff and evidence. A missing criterion is a Blocker.
+- `agent-skills:api-and-interface-design` — the deep-module vocabulary used in step 2 and in
   every deepening opportunity written below. It is vocabulary, not a workflow: no report,
   no prompts, nothing to wait on.
 - `ponytail:ponytail-review` — the Over-engineering pass in step 3, on the merge-base
   diff. Optional plugin: when it is not installed, use the inline ladder in step 3.
   Its findings are Should fix at most; it never decides merge-or-bounce.
 
-**Never load inside the lane:** `mattpocock-skills:improve-codebase-architecture`. It
-scans the whole codebase rather than the diff, writes a Tailwind/Mermaid HTML report and
-shells out to `open`, then asks the user which candidate to explore and hands off to
-`grilling`. Every one of those is fatal to an unattended reviewer. It is a
-you-at-the-keyboard tool — run it yourself against the cards this lane files.
+Use the board's human gate for decisions requiring the Owner. Keep attended
+planning and clarification outside the lane.
 
 ## Deepening opportunities
 

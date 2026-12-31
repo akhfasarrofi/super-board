@@ -169,12 +169,12 @@ ticket closes, or becomes the first slice, once the user approves the split.
 | QA ticket, vague test surface | `qa-test-planner` |
 | Feature ticket, undefined UX | `shape` |
 | Copy / microcopy / error message AC | `clarify` |
-| Bug ticket, no repro steps | `mattpocock-skills:diagnosing-bugs` |
-| Issue needing fundamental rethink (criteria #10, #11) | `mattpocock-skills:grilling` |
-| Issue with multiple interpretations (criterion #12) | `mattpocock-skills:grilling` |
+| Bug ticket, no repro steps | `agent-skills:debugging-and-error-recovery` |
+| Issue needing fundamental rethink (criteria #10, #11) | Clarify with the Owner |
+| Issue with multiple interpretations (criterion #12) | Clarify with the Owner |
 | Ticket too big (criterion #15) | `/to-tickets` (split into vertical slices) |
 | Ticket format (criteria #16–18) | Inline rewrite into `ticket-format.md` (sub-agent in lint itself) |
-| Unsettled expensive design (criterion #19) | [Design preflight](design-preflight.md) with `mattpocock-skills:codebase-design`; `mattpocock-skills:domain-modeling` only for terminology/ADR work |
+| Unsettled expensive design (criterion #19) | [Design preflight](design-preflight.md) with `agent-skills:api-and-interface-design`; `agent-skills:documentation-and-adrs` only for terminology/ADR work |
 | Catch-all (none of above) | Inline draft (sub-agent in lint itself) |
 
 One sub-agent per issue. User stays in control of pacing.

@@ -42,7 +42,8 @@ done
 [ -x "$T/.claude/bin/super-board-run.sh" ] || fail "dispatcher script not installed"
 [ -f "$T/.claude/workflows/super-board-wave.js" ] || fail "workflow not installed"
 [ -f "$T/.claude/settings.json" ] || fail "hooks were not merged into settings.json"
-grep -q 'add mattpocock/skills' "$NPX_LOG" || fail "helper skills step not called (npx log: $(cat "$NPX_LOG"))"
+[ -f "$T/.claude/skills/test-driven-development/LICENSE" ] || fail "bundled skill and notice missing"
+! grep -q 'add mattpocock/skills' "$NPX_LOG" || fail "get.sh fetched Matt's plugin"
 grep -q 'add cloudflare/security-audit-skill --skill security-audit -a claude-code -y' "$NPX_LOG" \
   || fail "security-audit step not called (npx log: $(cat "$NPX_LOG"))"
 echo "$out" | grep -q '/super-board onboard' || fail "summary is missing the next step"
@@ -66,7 +67,7 @@ T="$WORK/t4"; mkdir -p "$T"; : > "$NPX_LOG"
 printf '{"skills":{"tdd":{"source":"mattpocock/skills"},"security-audit":{"source":"cloudflare/security-audit-skill"}}}\n' > "$T/skills-lock.json"
 out=$(bash "$GET" --target "$T" 2>&1) || fail "install with helpers present failed"
 [ ! -s "$NPX_LOG" ] || fail "helper skills already present, but npx was called"
-echo "$out" | grep -q '^🧠 helper skills: already installed$' || fail "summary should say helper skills are already installed"
+echo "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "summary should say helper skills are already installed"
 echo "$out" | grep -q '^🔒 security-audit: already installed$' || fail "summary should say security-audit is already installed"
 
 # 4b — only Matt Pocock's skills in the lock file: security-audit alone is fetched.
@@ -104,7 +105,7 @@ order=$(printf '%s\n' "$out" | grep -oE '^(🧩|🔍|📦|🔧|🧠|🔒|🎉|�
 printf '%s\n' "$out" | grep -q '^   ✓ curl · tar · python3 · gh · jq · node$' || fail "checks line wrong: $out"
 printf '%s\n' "$out" | grep -q '^   🛡️  6 guard hooks → .claude/settings.json (new file)$' || fail "guard line wrong: $out"
 printf '%s\n' "$out" | grep -q '^   ! CLAUDE.md holds its own rules — onboard offers a merge$' || fail "CLAUDE.md hint missing: $out"
-printf '%s\n' "$out" | grep -q '^🧠 helper skills: installed$' || fail "helper line wrong: $out"
+printf '%s\n' "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "helper line wrong: $out"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 13 ] || fail "output should stay ≤ 13 lines: $out"
 
 # 9 — Node missing: the checks line marks it ✗ and helper skills wait for 🔍 Checks.
@@ -116,7 +117,7 @@ for t in bash id curl tar gzip python3 mktemp mkdir rm dirname tr cp ln chmod gr
 done
 out=$(PATH="$NOBIN" bash "$GET" --target "$T" 2>&1) || fail "install without node failed: $out"
 printf '%s\n' "$out" | grep -q '✗ node' || fail "missing node should be marked ✗: $out"
-printf '%s\n' "$out" | grep -q '^🧠 helper skills: skipped — 🔍 Checks will fix this$' || fail "helper line should defer to Checks: $out"
+printf '%s\n' "$out" | grep -q '^🧠 helper skills: bundled Addy Osmani skills installed$' || fail "helper line should defer to Checks: $out"
 printf '%s\n' "$out" | grep -q '^🔒 security-audit: skipped — 🔍 Checks will fix this$' || fail "security-audit line should defer to Checks: $out"
 
 echo "PASS: test-get.sh (10 cases)"

@@ -1,8 +1,8 @@
-"""super-collect's hand-off to Matt Pocock's planning chain (collect_handoff.py).
+"""super-collect's hand-off to Addy's planning skills (collect_handoff.py).
 
-route  — /to-spec and /to-tickets installed → planning; either missing → backlog + why
+route  — agent-skills:spec-driven-development and agent-skills:planning-and-task-breakdown installed → planning; either missing → backlog + why
 doc    — one findings doc, verified findings grouped, drops listed; dry-run writes nothing
-fork   — 1–5 tickets → /implement-spec, 6+ → super-board Backlog, 0 → refused
+fork   — 1–5 tickets → agent-skills:incremental-implementation, 6+ → super-board Backlog, 0 → refused
 
 Offline: a temp project and a temp home; the real skills-ready resolver decides "installed".
 
@@ -61,7 +61,7 @@ class Handoff(unittest.TestCase):
 
     # route ---------------------------------------------------------------
     def test_route_planning_when_to_spec_and_to_tickets_installed(self):
-        for name in ("to-spec", "to-tickets", "implement-spec"):
+        for name in ("spec-driven-development", "planning-and-task-breakdown", "incremental-implementation"):
             self.put(name)
         out = json.loads(self.run_cli("route", "--root", str(self.root)).stdout)
         self.assertEqual(out["route"], "planning")
@@ -69,15 +69,15 @@ class Handoff(unittest.TestCase):
         self.assertTrue(out["implement_spec"])
 
     def test_route_backlog_names_the_missing_skill(self):
-        self.put("to-spec")
+        self.put("spec-driven-development")
         out = json.loads(self.run_cli("route", "--root", str(self.root)).stdout)
         self.assertEqual(out["route"], "backlog")
-        self.assertEqual(out["missing"], ["to-tickets"])
-        self.assertIn("to-tickets", out["reason"])
+        self.assertEqual(out["missing"], ["planning-and-task-breakdown"])
+        self.assertIn("planning-and-task-breakdown", out["reason"])
         self.assertIn("Backlog", out["reason"])
 
     def test_route_without_implement_spec_still_plans(self):
-        self.put("to-spec"); self.put("to-tickets")
+        self.put("spec-driven-development"); self.put("planning-and-task-breakdown")
         out = json.loads(self.run_cli("route", "--root", str(self.root)).stdout)
         self.assertEqual(out["route"], "planning")
         self.assertIsNone(out["implement_spec"])
@@ -99,7 +99,7 @@ class Handoff(unittest.TestCase):
         self.assertIn("Old 404 on /legacy", dropped)
         self.assertIn("drop-fixed", dropped)
         self.assertIn("duplicate", dropped)
-        self.assertIn("/to-spec", text)
+        self.assertIn("agent-skills:spec-driven-development", text)
 
     def test_doc_dry_run_prints_and_writes_nothing(self):
         p = self.run_cli("doc", "--findings", str(self.findings), "--date", "2026-10-27")
@@ -127,12 +127,12 @@ class Handoff(unittest.TestCase):
     def test_fork_without_implement_spec_goes_to_the_board(self):
         out = json.loads(self.run_cli("fork", "--tickets", "3", "--no-implement-spec").stdout)
         self.assertEqual(out["build"], "super-board")
-        self.assertIn("implement-spec", out["why"])
+        self.assertIn("incremental-implementation", out["why"])
 
     # SKILL.md names the chain exactly --------------------------------------
     def test_skill_names_the_chain_and_the_doc_path(self):
         text = SKILL.read_text()
-        for needle in ("/to-spec", "/to-tickets", "/implement-spec", "collect_handoff.py",
+        for needle in ("agent-skills:spec-driven-development", "agent-skills:planning-and-task-breakdown", "agent-skills:incremental-implementation", "collect_handoff.py",
                        "docs/super-board/findings/collect-<YYYY-MM-DD>.md", "1–5 tickets", "6+ tickets"):
             self.assertIn(needle, text)
 

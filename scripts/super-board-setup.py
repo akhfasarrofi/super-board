@@ -25,7 +25,7 @@ What `fix` does, with NO question (all of it backed up first to
   - migrates every .claude/super-board/configs/*.json to the v3 keys (migrate-config), and
     writes a missing top-level `host` from --host (check flags a host outside claude/codex/opencode)
   - `git init` when the folder is not a repo
-  - adds Matt Pocock's helper skills with npx when Node is present and they are missing
+  - adds the optional Cloudflare security-audit when Node is present
 It never installs a system tool or signs in: those come back in `needs` with the exact
 command for this OS, for onboard to ask about.
 
@@ -57,6 +57,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 COLUMNS = ["Backlog", "Ready", "Building", "QA", "Review", "Blocked", "Done"]
 HOSTS = ("claude", "codex", "opencode")  # config `host`; super-board-host.sh accepts the same
@@ -79,7 +80,6 @@ BIN = ["super-board-project-verifier.py", "super-board-skills-ready.py", "super-
        "super-board-settings.py", "super-board-setup.py", "super-board-usage.sh", "super-board-pr-body.sh",
        "super-review-file-refactor.sh", "super-qa-file-bug.sh", "super-board-stop.sh"]
 WORKFLOWS = ["super-board-wave.js", "ui-refine-loop.js"]
-HELPERS_CMD = "npx -y skills@latest add mattpocock/skills --skill '*' -a claude-code -y"
 # Cloudflare's standalone whole-repo audit. Optional: installed by default, never
 # required by a lane, so a missing copy is a note, not a red check.
 SECURITY_AUDIT_CMD = "npx -y skills@latest add cloudflare/security-audit-skill --skill security-audit -a claude-code -y"
@@ -303,6 +303,11 @@ def check(root, pack, host="claude", home=None, catalog=None):
     upgrade_rec = load_json(os.path.join(claude, "super-board", "upgrade.json")) or {}
     missing = []
     missing += [f"skill {s}" for s in SKILLS if not os.path.isfile(os.path.join(claude, "skills", s, "SKILL.md"))]
+    if pack:
+        for skill in sorted(Path(pack).glob("vendor/agent-skills/skills/*/SKILL.md")):
+            name = skill.parent.name
+            if not Path(claude, "skills", name, "SKILL.md").is_file():
+                missing.append(f"skill {name}")
     missing += [f"script {b}" for b in BIN if not os.path.isfile(os.path.join(claude, "bin", b))]
     missing += [f"workflow {w}" for w in WORKFLOWS if not os.path.isfile(os.path.join(claude, "workflows", w))]
     hook_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(pack, "hooks", "*.py"))) if pack else []
@@ -341,7 +346,7 @@ def check(root, pack, host="claude", home=None, catalog=None):
             why, cmds = TOOLS[t]
             cmd = cmds[fam]
             if t == "node":
-                cmd += " && " + HELPERS_CMD + " && " + SECURITY_AUDIT_CMD
+                cmd += " && " + SECURITY_AUDIT_CMD
             needs.append({"kind": "tool", "name": t, "why": why, "command": cmd})
     readiness = helper_readiness(root, host, home, catalog)
     helpers = readiness["ready"]
@@ -442,18 +447,6 @@ def fix(root, pack, helpers=True, dry=False, host="claude", home=None, catalog=N
         if not dry:
             run(["git", "init", "-q"], cwd=root)
         fixed.append("git repo created (git init)")
-
-    if helpers and not before["helper_skills"] and have("npx"):
-        if not dry:
-            r = run(["bash", "-c", HELPERS_CMD], cwd=root, input="")
-            confirmed = helper_readiness(root, host, home, catalog)
-            if confirmed["ready"]:
-                fixed.append("worker skills re-resolved after helper installation")
-            else:
-                notes.append("helper install attempted; required skills remain unavailable: " +
-                             ", ".join(e["name"] for e in confirmed.get("entries", []) if e["status"] == "missing"))
-        else:
-            notes.append("would attempt helper installation, then re-resolve actual host-visible files")
 
     if helpers and not before["security_audit"] and have("npx"):
         if not dry:

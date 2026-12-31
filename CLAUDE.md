@@ -6,6 +6,7 @@ This repo ships nine skills under `skills/`: five you type (`super-board`, `supe
 `security-audit` is not shipped: get.sh and onboard fetch it with `npx skills`, and no lane runs it. Architecture findings come from `/super-collect architecture`.
 Worktree cleanup (`hooks/cleanup-wt.py`) is a hook, not a skill. README skill tables are generated
 by `scripts/super-board-readme-sync.py` from SKILL.md frontmatter and `skills/families.json`.
+The installer also copies the pinned Addy helpers from `vendor/agent-skills/`.
 
 ## The cardinal rule
 

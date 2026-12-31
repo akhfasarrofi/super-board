@@ -143,9 +143,9 @@ user a question: the run is unattended, and a skill that waits is a skill that h
 
 | Lane | Loads |
 |---|---|
-| **super-build** | Routed by the ticket's type label: `bug` → `diagnosing-bugs`+`tdd`, `feature` → `implement`+`tdd`+`codebase-design`, `refactor`/`tech-debt` → `codebase-design`+`tdd`, `docs` → skip `tdd`. Always `ponytail:ponytail` first (inline ladder if absent), `verification-before-completion`, and `code-review` on its own diff. Official docs first for third-party APIs, upgrades, auth/billing. Mechanics (`vitest` / `playwright-best-practices` / `testing-strategy`) by the localisation ladder, never by label. |
-| **super-qa** | `ask-matt` · `tdd` · `diagnosing-bugs` · the same testing skills |
-| **super-review** | `code-review` (Standards + Spec, merge-base as fixed point) · `codebase-design` · `ponytail:ponytail-review` |
+| **super-build** | Uses the bundled Addy helpers selected by the issue labels or `Skills:`. Reviews its diff and verifies each acceptance criterion. |
+| **super-qa** | Uses `test-driven-development`, `debugging-and-error-recovery`, the inline test strategy and verification checks, plus `pr-security-review`. |
+| **super-review** | Uses `code-review-and-quality` and `api-and-interface-design` on the merge-base diff, then checks acceptance criteria against evidence. |
 
 Assignment happens when the ticket is written, not at runtime: super-build routes on the issue's
 **type label**, the same `bug` / `feature` / `ux` / `tests` / `docs` / `tech-debt` labels super-qa
@@ -245,6 +245,7 @@ Minimal config at `.claude/super-board/configs/<slug>.json`:
   "worker_backend": "workflow",
   "project": { "owner": "your-gh-login-or-org", "number": 12 },
   "base_branch": "main",
+  "owner_display_name": "Owner",
   "human_approves_merge": false,
   "verify_commands": ["npm ci --silent && npm run typecheck && npm test"],
   "rebuild_cap": 2,
@@ -322,7 +323,7 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 - The workflow backend needs dynamic workflows enabled in Claude Code.
 - The usage guard reads only what an interactive status line recorded; headless runs see no usage.
 - `verify_commands` are only as good as your test suite. Without them the gate says it proved nothing.
-- Lanes call [mattpocock/skills](https://github.com/mattpocock/skills) by name; without that pack a worker fails when it reaches for one.
+- `install.sh` copies the [pinned Addy skills](../../vendor/agent-skills/README.md) and their MIT notice into the project.
 - The Tester (QA lane) runs the bundled `pr-security-review` on every PR, and a finding fails QA; it reports only high-confidence findings, so it is not a full audit. Cloudflare's `security-audit` (added by get.sh and onboard) covers the whole repo, and only runs when you ask.
 - `bash` 3.2+ (stock macOS is fine), `jq` and Python 3 are required on the machine running the loop.
 
@@ -330,6 +331,7 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 
 ```
   skills/<name>/   SKILL.md (agent prompt) · README.md · references/ · scripts/
+  vendor/          pinned Addy skill files and MIT notice
   workflows/       super-board-wave.js, ui-refine-loop.js
   scripts/         dispatcher, planner, merge gate, usage check, filers, README sync
   hooks/           guard hooks, cleanup-wt, settings snippets; dev/ = skill-eval gate (never installed)
@@ -338,5 +340,4 @@ Missing, unreadable or stale evidence is a hold for a person, never a pass.
 ```
 
 The minimal `.claude-plugin/plugin.json` exists so `claude plugin eval` can load the pack;
-`install.sh` stays the install path. The full lane-to-skill mapping, including the skills kept
-because Matt's pack has no equivalent, is in `skills/super-build/references/decision-policy.md`.
+`install.sh` stays the install path. The lane-to-skill mapping and inline fallbacks are in `skills/super-build/references/decision-policy.md`.

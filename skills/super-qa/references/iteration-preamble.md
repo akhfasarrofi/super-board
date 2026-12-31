@@ -47,7 +47,7 @@ worker memory creep:
    acceptance criteria → repo precedent → smallest blast radius → human gate
    and stop at the first rung that answers the question:
    `.claude/skills/super-build/references/decision-policy.md`. The one
-   technical check that still runs is `mattpocock-skills:code-review` against
+   technical check that still runs is `agent-skills:code-review-and-quality` against
    a concrete diff, with the merge-base passed as the fixed point.
 4. **Per-iteration cap: 30 screenshots.** Re-use steps between TCs that share
    prefixes.
@@ -56,10 +56,9 @@ worker memory creep:
 
 ## Skills you MUST use (load explicitly via Skill tool)
 
-- `mattpocock-skills:ask-matt` (router — when the right flow for a finding is unclear)
-- `mattpocock-skills:tdd` (red spec before fix)
-- `mattpocock-skills:diagnosing-bugs` (root-cause discipline for fixes)
-- `verification-before-completion` (before claiming a fix done — no Matt Pocock equivalent)
+- `agent-skills:test-driven-development` (red spec before fix)
+- `agent-skills:debugging-and-error-recovery` (root-cause discipline for fixes)
+- `verification-before-completion` (inline evidence check before claiming a fix done)
 - `playwright-best-practices` (load when writing or refactoring a spec).
   Reference its `core/locators.md` (data-testid first, `getByRole` fallback),
   `core/fixtures-hooks.md` (custom fixtures for auth and pre-test seeding/teardown),
@@ -109,7 +108,7 @@ it does not decide the layer, the ladder above does.
   pinning your test harness.
 - **Will it survive a refactor?** If the implementation were rewritten with
   behaviour unchanged, would this still pass? If no, it is coupled to internals
-  — see `mattpocock-skills:tdd` on seams and the assertion anti-patterns
+  — see `agent-skills:test-driven-development` on seams and the assertion anti-patterns
   (tautological, implementation-coupled, horizontally sliced).
 
 **Then the mechanics.** The library follows from the rung, and the repo decides

@@ -157,7 +157,7 @@ Write it atomically (temp file + rename) after every answer. A halt never loses 
    │    Fixes with NO question, backed up first to .claude/super-board/backup/<ts>/:
    │    skills, .claude/bin scripts, workflows, guard hooks + settings.json entries (runs the
    │    pack's install.sh), removes old skill folders (super-refine, cleanup-wt, arch-loop),
-   │    migrates every config to the v3 keys, git init, Matt Pocock's helper skills and
+   │    migrates every config to the v3 keys, git init, bundled Addy Osmani helpers and
    │    Cloudflare's optional security-audit skill (Node present).
    ├─ Print its list exactly, one ✓ per line:
    │      ⏺ Fixed for you:
@@ -171,7 +171,7 @@ Write it atomically (temp file + rename) after every answer. A halt never loses 
    │    Code's permission prompt IS the question. No AskUserQuestion.
    │      Needs your machine: Node.js isn't installed. It's needed for the helper installer; actual coding
    │      skills (tests, code review, debugging) the board uses.
-   │      → Bash(brew install node && npx -y skills@latest add mattpocock/skills … && npx -y skills@latest add cloudflare/security-audit-skill …)
+   │      → Bash(brew install node && npx -y skills@latest add cloudflare/security-audit-skill …)
    │    The command is per OS (brew / apt / dnf / winget) and comes from the script.
    │    Declined: node → report exact missing skills and keep readiness red; existing resolved
    │    helpers still count, but missing required helpers halt dispatch;

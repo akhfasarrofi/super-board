@@ -1,6 +1,6 @@
 ---
 name: super-collect
-description: Find problems in one project, verify each, write one findings doc and hand it to Matt Pocock's /to-spec then /to-tickets; 1–5 tickets go to /implement-spec, 6+ to the super-board Backlog (no /to-spec or /to-tickets installed → files straight into Backlog). Source plug-ins - sentry (app errors), posthog (exceptions, rage/dead clicks, failure events, web vitals, tracking gaps), github (issues not on the board), prs (recurring problems in merged PRs and their review comments), architecture (refactor findings), plus any custom source added in onboard (an MCP server, HTTP API, CLI command or app). Each candidate is checked by one fresh verifier first. Dry-run by default. Use when the user says "super-collect", "/super-collect", "/super-collect sentry", "collect tickets", "triage errors onto the board", "what keeps breaking", or "find refactors".
+description: Find problems in one project, verify each, write one findings doc and hand it to the bundled Addy spec and planning skills; 1–5 tickets go to agent-skills:incremental-implementation, 6+ to the super-board Backlog (no agent-skills:spec-driven-development or agent-skills:planning-and-task-breakdown installed → files straight into Backlog). Source plug-ins - sentry (app errors), posthog (exceptions, rage/dead clicks, failure events, web vitals, tracking gaps), github (issues not on the board), prs (recurring problems in merged PRs and their review comments), architecture (refactor findings), plus any custom source added in onboard (an MCP server, HTTP API, CLI command or app). Each candidate is checked by one fresh verifier first. Dry-run by default. Use when the user says "super-collect", "/super-collect", "/super-collect sentry", "collect tickets", "triage errors onto the board", "what keeps breaking", or "find refactors".
 ---
 
 # super-collect — find problems, hand them to the planning chain
@@ -10,12 +10,12 @@ One job: find problems and turn them into tickets. The flow:
 1. Collect candidates from the sources.
 2. One fresh verifier checks each candidate.
 3. Write ONE findings doc that groups what survived: `docs/super-board/findings/collect-<YYYY-MM-DD>.md`.
-4. `/to-spec` turns the findings doc into a spec.
-5. `/to-tickets` turns the spec into tickets.
-6. Build fork: **1–5 tickets → `/implement-spec`** (one session, no QA lane). **6+ tickets →
+4. Use `agent-skills:spec-driven-development` to turn the findings doc into an approved spec.
+5. Use `agent-skills:planning-and-task-breakdown` to turn the spec into tickets.
+6. Build fork: **1–5 tickets → `agent-skills:incremental-implementation`** (one session, no QA lane). **6+ tickets →
    super-board**: each ticket goes to **Backlog**, then `/super-board lint` and `run`.
 
-No `/to-spec` or `/to-tickets` in this project → file each finding straight into Backlog
+No `agent-skills:spec-driven-development` or `agent-skills:planning-and-task-breakdown` in this project → file each finding straight into Backlog
 (today's path, "Filing" below) and print why. super-collect never edits app code and never
 moves a card to `Ready`. Per project only: it reads the active project's super-board config and
 files onto that project's board. The whole rule in plain words:
@@ -123,9 +123,9 @@ recurrence, prefer a fitting structural correction, and retain the actual prior 
 
 ### architecture — the finder
 
-Spawn one fresh, **read-only** sub-agent (it edits nothing and commits nothing). It uses, in order
-of what is installed: mattpocock `improve-codebase-architecture` (skip its HTML report and
-grilling; findings only) or `codebase-design` (module, interface, depth, seam, deletion test),
+Spawn one fresh, **read-only** sub-agent (it edits nothing and commits nothing).
+Use `agent-skills:api-and-interface-design` to review interfaces, coupling, and
+responsibility boundaries,
 plus `ponytail:ponytail-audit` for over-engineering. It reads `CONTEXT.md` and `docs/adr/` and
 does not re-open a recorded decision; recently changed files weigh higher. It returns
 `{module, problem, finding, files, why, severity}`; each finding = one `refactor` ticket with
@@ -153,7 +153,7 @@ evidence: [links], note}`. `duplicate` names the card; the filer then comments o
 not a drop**: `needs-triage` files the card with `--label needs-triage`. Report every drop with its
 evidence.
 
-## Hand-off — findings doc, /to-spec, /to-tickets
+## Hand-off — findings doc, agent-skills:spec-driven-development, agent-skills:planning-and-task-breakdown
 
 After Verify, pick the route:
 
@@ -161,8 +161,8 @@ After Verify, pick the route:
 python3 $S/collect_handoff.py route --root .     # {"route": "planning" | "backlog", "missing": [...], "reason": ...}
 ```
 
-It resolves `to-spec`, `to-tickets` and `implement-spec` (Matt Pocock's skills, installed by
-`get.sh`) with the pack's skills-ready resolver. `route: backlog` (either of the first two
+It resolves the bundled Addy spec, planning, and implementation skills.
+`route: backlog` (either of the first two
 missing) or `--direct` → skip to **Filing** below and print the `reason` line in the report.
 
 `route: planning`:
@@ -177,19 +177,21 @@ missing) or `--direct` → skip to **Filing** below and print the `reason` line 
    listed under "Not in this doc". A `duplicate` still gets its "Seen again" comment through
    the filer (`--yes`, same fingerprint), and a `github` candidate is still adopted with
    `--adopt <n>`: it is already a ticket.
-3. Run `/to-spec` on the findings doc. It writes the spec; answer its seam question from the doc.
-4. Run `/to-tickets` on that spec. Count the tickets it publishes.
+3. Load the resolved `to_spec` skill and turn the findings doc into one spec.
+   Ask for spec approval in this attended session.
+4. Load the resolved `to_tickets` skill and break the approved spec into tickets.
+   Use the configured tracker and publish only after confirmation. Count the tickets.
 5. `python3 $S/collect_handoff.py fork --tickets <n>` (add `--no-implement-spec` when route
    said `implement_spec: null`):
-   - **1–5 tickets → `/implement-spec <spec>`**: one session, its own review, no QA lane.
-     super-collect does not build: it prints the command; on confirm it starts it.
+   - **1–5 tickets → `agent-skills:incremental-implementation <spec>`**: one session, its own review, no QA lane.
+     Print the hand-off and wait for confirmation. The next session loads the resolved `implement_spec` skill and the approved spec.
    - **6+ tickets → super-board**: add each ticket to Backlog with
      `$S/super-collect-file.sh --config <cfg> --adopt <n> --type bug|feature|refactor --yes`,
      then `/super-board lint`. Build → QA (with the security check) → Review → merge gate.
    - Tickets in a local tracker (files, not GitHub issues) cannot go on the board: report
      their paths and stop.
 
-With `--yes` and no one to answer `/to-spec` or `/to-tickets` (a scheduler), use `--direct`.
+With `--yes` and no one to answer `agent-skills:spec-driven-development` or `agent-skills:planning-and-task-breakdown` (a scheduler), use `--direct`.
 
 ## Filing
 
@@ -230,8 +232,8 @@ with `--yes`.
 ## super-collect: <planned n | filed n | dry-run n> · since 2026-09-18 (14d)
 Coverage   sentry: read 42 | posthog: read 9 (silent: rageclick) | github: read 7 | prs: 23 PRs, 6 reports | architecture: 4 | linear: read 12
 Findings   docs/super-board/findings/collect-2026-10-02.md  (7 findings, 3 groups)
-Spec       #430  ← /to-spec
-Tickets    #431–#438 (8)  ← /to-tickets
+Spec       #430  ← agent-skills:spec-driven-development
+Tickets    #431–#438 (8)  ← agent-skills:planning-and-task-breakdown
 Build      6+ tickets → super-board: #431–#438 adopted into Backlog
 Duplicate  #301 ← Sentry 4502 (comment added)
 Dropped    Sentry 4490 drop-fixed — resolved in web@1.4.0, not seen since (PR #377)
@@ -239,8 +241,8 @@ Report     docs/super-board/runs/collect-funnel-2026-10-02.md
 Next       /super-board lint  — nothing here is in Ready
 ```
 
-1–5 tickets: `Build 3 tickets → /implement-spec #430` and `Next /implement-spec #430`.
-Direct path: a `Route backlog — /to-tickets not installed in <root> …` line, then today's
+1–5 tickets: `Build 3 tickets → agent-skills:incremental-implementation #430` and `Next agent-skills:incremental-implementation #430`.
+Direct path: a `Route backlog — agent-skills:planning-and-task-breakdown not installed in <root> …` line, then today's
 `Filed` / `Recurrence` / `Gaps` lines (`Filed #412 bug Checkout 500 on empty cart (err|sentry|4411)`).
 
 ## Common pitfalls
@@ -251,4 +253,4 @@ Direct path: a `Route backlog — /to-tickets not installed in <root> …` line,
 - Copying a user's issue into a new one. Adopt it.
 - Treating a reviewer's `fixed` as proof. Recurrence is decided by the next report.
 - Editing app code, adding instrumentation, or moving anything to `Ready`. Collect plans and files; lint and run do the rest.
-- Writing one spec per finding. One findings doc per run; `/to-spec` makes one spec from it.
+- Writing one spec per finding. One findings doc per run; `agent-skills:spec-driven-development` makes one spec from it.

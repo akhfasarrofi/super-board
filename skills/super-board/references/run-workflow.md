@@ -1,5 +1,9 @@
 # super-board run — workflow backend contract
 
+Use the active config's `owner_display_name` for the `{owner_display_name}`
+placeholder in reports and blockers. Default to `Owner` for a missing, blank,
+or non-string value.
+
 The DEFAULT backend (v1.6.0+): used when the active config sets
 `"worker_backend": "workflow"` or omits the key. The legacy bash dispatcher
 (`.claude/bin/super-board-run.sh`, see `run.md`) runs only on explicit
@@ -278,7 +282,7 @@ Repeat until a done condition or halt gate fires:
 
    ```
    Wave 3 · 5 cards → 2 merged · 1 bounced · 1 blocked · 1 failed · usage 5h 62%
-     🛡 #15 Blocked 🔐 missing STRIPE_TEST_KEY — owner: Eric
+     🛡 #15 Blocked 🔐 missing STRIPE_TEST_KEY — owner: {owner_display_name}
      ❌ #18 failed: build lane returned no result — retried next wave
    Next: wave 4 (3 cards)   |   ⏸ paused until 14:05   |   ✅ board drained
    ```

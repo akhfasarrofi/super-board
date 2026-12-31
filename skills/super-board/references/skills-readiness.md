@@ -18,7 +18,7 @@ keeps its existing halt policy. Verification-readiness remains exit 9.
 label precedence, Build overrides, lane boundaries, conditionals and fallbacks.
 `Skills:` outside code fences replaces the Build row and keeps always helpers;
 QA-only overrides are additional requests. Empty selection needs no helpers.
-Setup uses `--profile setup` for the eight core skills and unconditional union;
+Setup uses `--profile setup` for the nine core skills and unconditional union;
 a selected chain can be runnable while the setup union is incomplete.
 
 Claude sees project/user `.claude/skills` and enabled, scoped plugin records.
@@ -34,7 +34,16 @@ inventory. Launchers accept `SUPER_BOARD_SKILLS_HOME` and
 `SUPER_BOARD_SKILLS_CATALOG`. Catalog entries name exact paths, host and
 user/project scope, with project_root for project entries. They grant no
 fallback or mutation authority. Read-only checks and dispatch install nothing.
-Explicit onboard `fix` retains helper repair and re-resolves files afterward.
+Onboard `fix` uses the local installer to restore missing bundled files.
+`agent-skills:<name>` resolves to a host-visible Addy skill. Existing Matt
+spellings for the migrated helpers resolve to their Addy replacements.
+Attended planning skills are rejected in lane chains. Verification and test
+strategy point to the inline Build decision policy.
+
+Read custom helper instructions before applying them. If a helper requires
+human input or approval, use the board's human gate instead. The board's lifecycle governs PR writes and merge approval. Apply the code
+review helper as a technical review. Turn discretionary cleanup or other
+approval questions into findings or a human gate per the decision policy.
 
 Codex native `[[skills.config]]` disabled paths also apply after symlink
 resolution. Unsupported activation syntax requires an authoritative active

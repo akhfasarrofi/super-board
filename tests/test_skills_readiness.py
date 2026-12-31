@@ -27,8 +27,7 @@ class Readiness(unittest.TestCase):
         return path
 
     def full(self, host='claude'):
-        names = CORE + ['tdd', 'implement', 'codebase-design', 'code-review', 'diagnosing-bugs',
-                               'verification-before-completion', 'testing-strategy']
+        names = CORE + ['test-driven-development', 'incremental-implementation', 'api-and-interface-design', 'code-review-and-quality', 'debugging-and-error-recovery']
         for name in names:
             self.put(name, host)
 
@@ -41,15 +40,15 @@ class Readiness(unittest.TestCase):
 
     def test_complete_partial_lock_and_grilling_are_distinct(self):
         (self.root / 'skills-lock.json').write_text('{"mattpocock/skills":true}')
-        self.put('grilling'); self.put('tdd')
+        self.put('grilling'); self.put('test-driven-development')
         self.assertFalse(self.run_cli(expected=10)['ready'])
         self.full()
         result = self.run_cli()
         self.assertTrue(result['ready'])
         self.assertEqual(next(e for e in result['entries'] if e['name'] == 'ponytail:ponytail')['status'], 'fallback')
         self.assertEqual(next(e for e in result['entries'] if e['name'] == 'vitest')['status'], 'skipped')
-        (self.root / '.claude/skills/code-review/SKILL.md').unlink()
-        self.assertIn('mattpocock-skills:code-review', [e['name'] for e in self.run_cli(expected=10)['entries'] if e['status'] == 'missing'])
+        (self.root / '.claude/skills/code-review-and-quality/SKILL.md').unlink()
+        self.assertIn('agent-skills:code-review-and-quality', [e['name'] for e in self.run_cli(expected=10)['entries'] if e['status'] == 'missing'])
 
     def test_qa_requires_pr_security_review_and_review_does_not(self):
         self.full()
@@ -72,14 +71,14 @@ class Readiness(unittest.TestCase):
         self.full()
         self.run_cli(host='codex', expected=10)
         directory = self.root / '.agents/skills'; directory.mkdir(parents=True)
-        for name in ['tdd', 'implement', 'codebase-design', 'code-review', 'diagnosing-bugs', 'verification-before-completion', 'testing-strategy']:
+        for name in ['test-driven-development', 'incremental-implementation', 'api-and-interface-design', 'code-review-and-quality', 'debugging-and-error-recovery']:
             (directory / name).symlink_to(self.root / '.claude/skills' / name, target_is_directory=True)
         result = self.run_cli(host='codex')
         self.assertTrue(all(Path(e['resolved_path']).is_file() for e in result['entries'] if e['status'] == 'resolved'))
 
     def test_empty_unreadable_broken_and_directory_are_missing(self):
         self.full()
-        path = self.root / '.claude/skills/code-review/SKILL.md'
+        path = self.root / '.claude/skills/code-review-and-quality/SKILL.md'
         path.write_text(' \n'); self.run_cli(expected=10)
         path.write_text('instructions'); path.chmod(0); self.run_cli(expected=10)
         path.chmod(0o644); path.unlink(); path.symlink_to(self.root / 'missing'); self.run_cli(expected=10)
@@ -87,23 +86,23 @@ class Readiness(unittest.TestCase):
 
     def test_user_roots(self):
         self.full()
-        path = self.root / '.claude/skills/code-review/SKILL.md'; path.unlink()
-        user = self.put('code-review', root=self.home)
+        path = self.root / '.claude/skills/code-review-and-quality/SKILL.md'; path.unlink()
+        user = self.put('code-review-and-quality', root=self.home)
         result = self.run_cli()
-        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'mattpocock-skills:code-review'), str(user.resolve()))
+        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'agent-skills:code-review-and-quality'), str(user.resolve()))
 
     def test_override_keeps_boundaries_and_unknown_namespace_exact(self):
         self.full()
         self.card['body'] = '```\nSkills: ignored\n```\nSkills: `custom`\n'
         self.put('custom'); self.run_cli()
-        (self.root / '.claude/skills/implement/SKILL.md').unlink()
+        (self.root / '.claude/skills/incremental-implementation/SKILL.md').unlink()
         result = self.run_cli()
-        self.assertNotIn('mattpocock-skills:implement', [e['name'] for e in result['entries']])
-        self.card['body'] = 'Skills: vendor:tdd'
+        self.assertNotIn('agent-skills:incremental-implementation', [e['name'] for e in result['entries']])
+        self.card['body'] = 'Skills: vendor:test-driven-development'
         self.run_cli(expected=10)
         catalog = self.root / 'active.json'
         path = self.put('custom')
-        catalog.write_text(json.dumps(dict(host='claude', skills=[dict(name='vendor:tdd', path=str(path), enabled=True, scope='project', project_root=str(self.root))])))
+        catalog.write_text(json.dumps(dict(host='claude', skills=[dict(name='vendor:test-driven-development', path=str(path), enabled=True, scope='project', project_root=str(self.root))])))
         self.run_cli(extra=['--catalog', str(catalog)])
         self.card['body'] = 'Skills:'
         self.run_cli()
@@ -112,12 +111,12 @@ class Readiness(unittest.TestCase):
         self.full()
         self.card['labels'] = ['docs']
         result = self.run_cli(extra=['--lane', 'build'])
-        self.assertNotIn('mattpocock-skills:tdd', [e['name'] for e in result['entries']])
+        self.assertNotIn('agent-skills:test-driven-development', [e['name'] for e in result['entries']])
         self.card['labels'] = ['feature', 'bug']
         result = self.run_cli(extra=['--lane', 'build'])
         names = [e['name'] for e in result['entries']]
-        self.assertIn('mattpocock-skills:diagnosing-bugs', names)
-        self.assertNotIn('mattpocock-skills:implement', names)
+        self.assertIn('agent-skills:debugging-and-error-recovery', names)
+        self.assertNotIn('agent-skills:incremental-implementation', names)
 
     def test_empty_selection_conditional_activation_and_no_fallback(self):
         self.run_cli(cards=[])
@@ -129,43 +128,59 @@ class Readiness(unittest.TestCase):
 
     def test_bad_override_and_missing_body_are_input_errors(self):
         self.full()
-        for body in ['Skills: tdd,', 'Skills: ../tdd', 'Skills: /tdd', 'Skills: tdd\nSkills: implement',
-                     'Skills: mattpocock-skills:grilling']:
+        for body in ['Skills: test-driven-development,', 'Skills: ../test-driven-development', 'Skills: /test-driven-development', 'Skills: test-driven-development\nSkills: incremental-implementation',
+                     'Skills: agent-skills:grilling']:
             self.card['body'] = body
             self.run_cli(expected=64)
-        self.card.update(body='Skills: mattpocock-skills:improve-codebase-architecture', status='Review')
+        self.card.update(body='Skills: agent-skills:improve-codebase-architecture', status='Review')
         self.run_cli(expected=64)
-        self.card.update(status='Ready')
+        self.card.update(status='Ready', body='')
         self.put('improve-codebase-architecture')
         self.run_cli(extra=['--lane','build'])
         del self.card['body']; self.run_cli(expected=64)
 
+    def test_legacy_overrides_route_to_addy_and_attended_skills_are_rejected(self):
+        self.full()
+        self.card['body'] = 'Skills: mattpocock-skills:tdd, codebase-design'
+        result = self.run_cli(extra=['--lane', 'build'])
+        names = [entry['name'] for entry in result['entries']]
+        self.assertIn('agent-skills:test-driven-development', names)
+        self.assertIn('agent-skills:api-and-interface-design', names)
+        self.assertFalse(any(name.startswith('mattpocock-skills:') for name in names))
+        for name in ('spec-driven-development', 'agent-skills:planning-and-task-breakdown',
+                     'agent-skills:idea-refine', 'agent-skills:interview-me', 'mattpocock-skills:grilling'):
+            with self.subTest(name=name):
+                self.card['body'] = 'Skills: ' + name
+                self.run_cli(expected=64)
+                self.card['body'] = ''
+                self.run_cli(extra=['--lane', 'qa', '--require', name], expected=64)
+
     def test_qa_and_review_have_their_own_chain(self):
         self.full()
-        (self.root / '.claude/skills/implement/SKILL.md').unlink()
+        (self.root / '.claude/skills/incremental-implementation/SKILL.md').unlink()
         self.card['labels'] = ['qa']
         result = self.run_cli()
         self.assertNotIn('build', [e['lane'] for e in result['entries']])
         self.card['body'] = 'Skills: custom'; self.run_cli(expected=10)
         self.put('custom'); self.run_cli()
         self.card.update(status='Review', labels=[], body='')
-        (self.root / '.claude/skills/tdd/SKILL.md').unlink()
+        (self.root / '.claude/skills/test-driven-development/SKILL.md').unlink()
         result = self.run_cli()
         self.assertEqual(next(e['status'] for e in result['entries'] if e['name'] == 'ponytail:ponytail-review'), 'fallback')
 
     def test_catalog_disabled_and_cross_project_do_not_satisfy(self):
         self.full()
-        (self.root / '.claude/skills/code-review/SKILL.md').unlink()
+        (self.root / '.claude/skills/code-review-and-quality/SKILL.md').unlink()
         external = self.root / 'external/SKILL.md'; external.parent.mkdir(); external.write_text('instructions')
         catalog = self.root / 'active.json'
-        entry = dict(name='mattpocock-skills:code-review', path=str(external), enabled=False, scope='user')
+        entry = dict(name='agent-skills:code-review-and-quality', path=str(external), enabled=False, scope='user')
         catalog.write_text(json.dumps(dict(host='claude', skills=[entry])))
         self.run_cli(extra=['--catalog', str(catalog)], expected=10)
         entry.update(enabled=True, scope='project', project_root=str(self.home))
         catalog.write_text(json.dumps(dict(host='claude', skills=[entry])))
         self.run_cli(extra=['--catalog', str(catalog)], expected=10)
         entry.update(project_root=str(self.root))
-        interactive = dict(name='mattpocock-skills:grilling', path=str(external), enabled=True, scope='user')
+        interactive = dict(name='agent-skills:grilling', path=str(external), enabled=True, scope='user')
         catalog.write_text(json.dumps(dict(host='claude', skills=[entry, interactive])))
         self.run_cli(extra=['--catalog', str(catalog)])
         catalog.write_text('{"host":"claude","skills":{}}')
@@ -173,68 +188,68 @@ class Readiness(unittest.TestCase):
 
     def test_claude_enabled_recorded_plugin_only(self):
         self.full()
-        (self.root / '.claude/skills/code-review/SKILL.md').unlink()
+        (self.root / '.claude/skills/code-review-and-quality/SKILL.md').unlink()
         plugin = self.home / 'plugins/recorded'
-        path = plugin / 'skills/code-review/SKILL.md'; path.parent.mkdir(parents=True); path.write_text('actual installed version')
-        cache = self.home / '.claude/plugins/cache/mattpocock-skills/latest/skills/code-review/SKILL.md'
+        path = plugin / 'skills/code-review-and-quality/SKILL.md'; path.parent.mkdir(parents=True); path.write_text('actual installed version')
+        cache = self.home / '.claude/plugins/cache/agent-skills/latest/skills/code-review-and-quality/SKILL.md'
         cache.parent.mkdir(parents=True); cache.write_text('cached version is not active')
-        settings = self.home / '.claude/settings.json'; settings.write_text('{"enabledPlugins":{"mattpocock-skills@official":true}}')
+        settings = self.home / '.claude/settings.json'; settings.write_text('{"enabledPlugins":{"agent-skills@official":true}}')
         manifest = self.home / '.claude/plugins/installed_plugins.json'
         manifest.parent.mkdir(exist_ok=True)
         entry = dict(scope='user', installPath=str(plugin))
-        manifest.write_text(json.dumps(dict(version=2, plugins={'mattpocock-skills@official':[entry]})))
+        manifest.write_text(json.dumps(dict(version=2, plugins={'agent-skills@official':[entry]})))
         result = self.run_cli()
-        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'mattpocock-skills:code-review'), str(path.resolve()))
-        local = self.root / '.claude/settings.local.json'; local.write_text('{"enabledPlugins":{"mattpocock-skills@official":false}}')
+        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'agent-skills:code-review-and-quality'), str(path.resolve()))
+        local = self.root / '.claude/settings.local.json'; local.write_text('{"enabledPlugins":{"agent-skills@official":false}}')
         self.run_cli(expected=10)
         local.unlink(); entry.update(scope='project', projectPath=str(self.home))
-        manifest.write_text(json.dumps(dict(plugins={'mattpocock-skills@official':[entry]})))
+        manifest.write_text(json.dumps(dict(plugins={'agent-skills@official':[entry]})))
         self.run_cli(expected=10)
-        entry.update(projectPath=str(self.root)); manifest.write_text(json.dumps(dict(plugins={'mattpocock-skills@official':[entry]})))
+        entry.update(projectPath=str(self.root)); manifest.write_text(json.dumps(dict(plugins={'agent-skills@official':[entry]})))
         self.run_cli()
 
     def test_project_plugin_precedes_user_install_and_flattened_user_root(self):
         self.full()
-        (self.root / '.claude/skills/code-review/SKILL.md').unlink()
-        self.put('code-review', root=self.home)
-        project = self.root / 'active-plugin/skills/code-review/SKILL.md'
+        (self.root / '.claude/skills/code-review-and-quality/SKILL.md').unlink()
+        self.put('code-review-and-quality', root=self.home)
+        project = self.root / 'active-plugin/skills/code-review-and-quality/SKILL.md'
         project.parent.mkdir(parents=True); project.write_text('project plugin')
-        user = self.home / 'active-plugin/skills/code-review/SKILL.md'
+        user = self.home / 'active-plugin/skills/code-review-and-quality/SKILL.md'
         user.parent.mkdir(parents=True); user.write_text('user plugin')
         settings = self.home / '.claude/settings.json'
-        settings.write_text('{"enabledPlugins":{"mattpocock-skills@official":true}}')
+        settings.write_text('{"enabledPlugins":{"agent-skills@official":true}}')
         manifest = self.home / '.claude/plugins/installed_plugins.json'
         manifest.parent.mkdir(exist_ok=True)
         records = [dict(scope='user', installPath=str(user.parents[2])),
                    dict(scope='project', projectPath=str(self.root), installPath=str(project.parents[2]))]
-        manifest.write_text(json.dumps(dict(plugins={'mattpocock-skills@official': records})))
+        manifest.write_text(json.dumps(dict(plugins={'agent-skills@official': records})))
         for ordered in [records, list(reversed(records))]:
-            manifest.write_text(json.dumps(dict(plugins={'mattpocock-skills@official': ordered})))
+            manifest.write_text(json.dumps(dict(plugins={'agent-skills@official': ordered})))
             result = self.run_cli()
-            self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'mattpocock-skills:code-review'), str(project.resolve()))
+            self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'agent-skills:code-review-and-quality'), str(project.resolve()))
         # An applicable local install is narrower than the project install.
-        local = self.root / 'local-plugin/skills/code-review/SKILL.md'
+        local = self.root / 'local-plugin/skills/code-review-and-quality/SKILL.md'
         local.parent.mkdir(parents=True); local.write_text('local plugin')
         records.append(dict(scope='local', projectPath=str(self.root), installPath=str(local.parents[2])))
-        manifest.write_text(json.dumps(dict(plugins={'mattpocock-skills@official': records})))
+        manifest.write_text(json.dumps(dict(plugins={'agent-skills@official': records})))
         result = self.run_cli()
-        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'mattpocock-skills:code-review'), str(local.resolve()))
+        self.assertEqual(next(e['resolved_path'] for e in result['entries'] if e['name'] == 'agent-skills:code-review-and-quality'), str(local.resolve()))
 
     def test_ordered_literal_policy_rows_and_activation_boundaries(self):
         self.full()
-        cases = [(['bug'], ['mattpocock-skills:diagnosing-bugs','mattpocock-skills:tdd']),
-                 (['feature'], ['mattpocock-skills:implement','mattpocock-skills:tdd','mattpocock-skills:codebase-design']),
-                 (['ux'], ['mattpocock-skills:implement','mattpocock-skills:tdd']),
-                 (['refactor'], ['mattpocock-skills:codebase-design','mattpocock-skills:tdd']),
-                 (['tech-debt'], ['mattpocock-skills:codebase-design','mattpocock-skills:tdd']),
-                 (['tests'], ['mattpocock-skills:tdd']), (['docs'], [])]
+        cases = [(['bug'], ['agent-skills:debugging-and-error-recovery','agent-skills:test-driven-development']),
+                 (['feature'], ['agent-skills:incremental-implementation','agent-skills:test-driven-development','agent-skills:api-and-interface-design']),
+                 (['ux'], ['agent-skills:incremental-implementation','agent-skills:test-driven-development']),
+                 (['refactor'], ['agent-skills:api-and-interface-design','agent-skills:test-driven-development']),
+                 (['tech-debt'], ['agent-skills:api-and-interface-design','agent-skills:test-driven-development']),
+                 (['tests'], ['agent-skills:test-driven-development']), (['docs'], [])]
         for labels, expected in cases:
             self.card['labels'] = labels
             result = self.run_cli(extra=['--lane','build'])
             names = [e['name'] for e in result['entries'] if e['requirement']=='required']
-            self.assertEqual(names, ['super-board','super-build', *expected, 'ponytail:ponytail','verification-before-completion','mattpocock-skills:code-review'])
+            self.assertEqual(names, ['super-board','super-build', *expected, 'ponytail:ponytail','verification-before-completion','agent-skills:code-review-and-quality'])
         # A docs chain can be ready while a proposed feature chain is incomplete.
-        (self.root / '.claude/skills/implement/SKILL.md').unlink()
+        (self.root / '.claude/skills/incremental-implementation/SKILL.md').unlink()
         self.card['labels'] = ['docs']; self.run_cli()
         self.card['labels'] = ['feature']; self.run_cli(expected=10)
         self.card['labels'] = ['docs']; self.run_cli(extra=['--require','verify-example'], expected=10)
@@ -243,8 +258,8 @@ class Readiness(unittest.TestCase):
     def test_codex_discovery_stops_at_independent_repository_root(self):
         self.full('codex')
         subprocess.run(['git','init','-q',str(self.root)], check=True)
-        path = self.root / '.agents/skills/tdd/SKILL.md'; path.unlink()
-        outside = self.root.parent / '.agents/skills/tdd/SKILL.md'
+        path = self.root / '.agents/skills/test-driven-development/SKILL.md'; path.unlink()
+        outside = self.root.parent / '.agents/skills/test-driven-development/SKILL.md'
         outside.parent.mkdir(parents=True); outside.write_text('outside owning repository')
         self.run_cli(host='codex', expected=10)
         nested = self.root / 'nested'; nested.mkdir()
@@ -255,7 +270,7 @@ class Readiness(unittest.TestCase):
 
     def test_codex_native_disabled_paths_apply_to_real_symlink_targets(self):
         self.full('codex')
-        path = self.root / '.agents/skills/tdd/SKILL.md'
+        path = self.root / '.agents/skills/test-driven-development/SKILL.md'
         config = self.home / '.codex/config.toml'; config.parent.mkdir()
         config.write_text('model = "fixture"\n[[skills.config]]\npath = ' + json.dumps(str(path)) + '\nenabled = false # locally disabled\n')
         self.run_cli(host='codex', expected=10)
@@ -277,14 +292,14 @@ class Readiness(unittest.TestCase):
         catalog.write_text(json.dumps(dict(host='codex', skills=[])))
         self.run_cli(host='codex', extra=['--catalog',str(catalog)], expected=10)
         entries = [dict(name=name,path=str((self.root / '.agents/skills' / name / 'SKILL.md').resolve()),enabled=True,scope='project',project_root=str(self.root))
-                   for name in CORE + ['tdd','implement','codebase-design','code-review','diagnosing-bugs','verification-before-completion','testing-strategy']]
+                   for name in CORE + ['test-driven-development','incremental-implementation','api-and-interface-design','code-review-and-quality','debugging-and-error-recovery']]
         catalog.write_text(json.dumps(dict(host='codex',skills=entries)))
         self.run_cli(host='codex', extra=['--catalog',str(catalog)])
 
     def test_unsupported_quoted_and_inline_native_activation_fails_closed(self):
         self.full('codex')
         config = self.home / '.codex/config.toml'; config.parent.mkdir()
-        path = json.dumps(str(self.root / '.agents/skills/tdd/SKILL.md'))
+        path = json.dumps(str(self.root / '.agents/skills/test-driven-development/SKILL.md'))
         for text in ['[skills]\n"config" = [{path=' + path + ',enabled=false}]\n',
                      'skills = {config = [{path=' + path + ', enabled=false}]}\n',
                      '"skills" . "config" = [{path=' + path + ', enabled=false}]\n']:
@@ -297,18 +312,18 @@ class Readiness(unittest.TestCase):
         config = self.root / '.codex/config.toml'; config.parent.mkdir()
         config.write_text('model = "fixture"\n')
         self.run_cli(host='codex')
-        path = self.root / '.agents/skills/tdd/SKILL.md'
+        path = self.root / '.agents/skills/test-driven-development/SKILL.md'
         config.write_text('[[skills.config]]\npath = ' + json.dumps(str(path)) + '\nenabled = false\n')
         self.run_cli(host='codex', expected=64)
         catalog = self.root / 'active.json'
         catalog.write_text(json.dumps(dict(host='codex',skills=[])))
         self.run_cli(host='codex', extra=['--catalog',str(catalog)], expected=10)
         entries = [dict(name=name,path=str((self.root / '.agents/skills' / name / 'SKILL.md').resolve()),enabled=True,scope='project',project_root=str(self.root))
-                   for name in CORE + ['tdd','implement','codebase-design','code-review','diagnosing-bugs','verification-before-completion','testing-strategy'] if name != 'tdd']
+                   for name in CORE + ['test-driven-development','incremental-implementation','api-and-interface-design','code-review-and-quality','debugging-and-error-recovery'] if name != 'test-driven-development']
         catalog.write_text(json.dumps(dict(host='codex',skills=entries)))
         self.run_cli(host='codex', extra=['--catalog',str(catalog)], expected=10)
         # A trusted effective inventory may enable it through a higher-priority layer.
-        entries.append(dict(name='tdd',path=str(path.resolve()),enabled=True,scope='project',project_root=str(self.root)))
+        entries.append(dict(name='test-driven-development',path=str(path.resolve()),enabled=True,scope='project',project_root=str(self.root)))
         catalog.write_text(json.dumps(dict(host='codex',skills=entries)))
         self.run_cli(host='codex', extra=['--catalog',str(catalog)])
 
@@ -336,7 +351,7 @@ class Readiness(unittest.TestCase):
         result = json.loads(process.stdout)
         for name in CORE:
             self.assertIn(name, [e['name'] for e in result['entries']])
-        self.assertTrue(any(e['name'] == 'mattpocock-skills:diagnosing-bugs' and e['requirement'] == 'required' for e in result['entries']))
+        self.assertTrue(any(e['name'] == 'agent-skills:debugging-and-error-recovery' and e['requirement'] == 'required' for e in result['entries']))
 
 if __name__ == '__main__':
     unittest.main()

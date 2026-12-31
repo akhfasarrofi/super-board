@@ -110,8 +110,8 @@ echo "$ISSUES" | jq --arg only "$ONLY" '
         # obvious choices are control characters — which is how a NUL byte ended
         # up in this script and made git treat it as a binary file.
         | [ $lines[($at + 1):][] ] as $tail
-        | ( [ $tail | to_entries[] | select(.value | test("^##[ \t]")) | .key ] | first ) as $end
-        | if $end == null then $tail else $tail[:$end] end
+        | ( [ $tail | to_entries[] | select(.value | test("^##[ \t]")) | .key ] | first ) as $heading_end
+        | if $heading_end == null then $tail else $tail[:$heading_end] end
       end;
 
   # Issue numbers on a bullet: "- #32 — The price feed" -> 32
