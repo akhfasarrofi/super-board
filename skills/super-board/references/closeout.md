@@ -10,7 +10,9 @@ Do not run full-stop for the merge path, including policy-based human gates.
 
 1. Resolve `full-stop`, `babysit-pr`, `file-pr` and `leaving-pr-comments`
    with the lane's skills readiness command using `--require` for each. Load the
-   resolved skill files. The rules here adapt them to the board. Use the
+   resolved skill files. The rules here adapt them to the board. If the PR or
+   config declares a human-only migration or other pre-merge step, route it
+   through step 4 before marking the PR ready. Use the
    configured repo and base, the existing issue branch and PR, the board's
    writing standard and owned PR blocks. Builder usually opened a draft. Mark
    that PR ready with `gh pr ready` after review passes. If there is no PR,
