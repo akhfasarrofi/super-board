@@ -214,9 +214,15 @@ def parse_target(raw: str | None, repo: str | None) -> tuple[str, int]:
     return repo, pr
 
 
-def lock(repo: str, pr: int, state_dir: Path) -> Any:
+def lock(repo: str, pr: int, state_dir: Path, *, board: bool = False) -> Any:
     """Hold a per-PR lock for the life of the process. The OS drops it on exit."""
     state_dir.mkdir(parents=True, exist_ok=True)
+    if board:
+        try:
+            with (state_dir / ".gitignore").open("x", encoding="utf-8") as ignore:
+                ignore.write("*\n")
+        except FileExistsError:
+            pass
     handle = open(state_dir / f"{repo.replace('/', '__')}__{pr}.lock", "a+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -418,7 +424,11 @@ class Watcher:
         all_done = gate_done and all(c["bucket"] != "pending" for c in watched.values())
         # Checks appear a few seconds after a push. Two identical polls in a row
         # guard against calling a half-registered set of checks finished.
-        snapshot = sorted((name, c["bucket"]) for name, c in watched.items())
+        if self.board_head:
+            gating = gate | {name for name in checks if bot_name(name) in GATING_BOTS}
+            snapshot = sorted((name, bucket(name)) for name in gating)
+        else:
+            snapshot = sorted((name, c["bucket"]) for name, c in watched.items())
         stable = snapshot == self.prev_snapshot
         self.prev_snapshot = snapshot
         green = gate_done and stable and not fail_lines
@@ -544,8 +554,14 @@ class Watcher:
             for bot in GATING_BOTS:
                 if any(bot_name(n) == bot and c["bucket"] in FAILED for n, c in checks.items()):
                     self.finish(1, [f"{bot} check failed"])
-            if green and all_done and not any(bot_status[b].endswith(" pending") for b in GATING_BOTS if b in bot_status):
-                state_ready = merge_state in ("CLEAN", "HAS_HOOKS") or (
+            # UNSTABLE is safe only when reported advisory checks explain it.
+            advisory_unstable = merge_state == "UNSTABLE" and any(
+                name not in gating and bucket(name) in (*FAILED, "pending") for name in checks
+            )
+            if stable and all(bucket(name) in ("pass", "skipping") for name in gating) and not any(
+                bot_status[bot].endswith(" pending") for bot in GATING_BOTS if bot in bot_status
+            ):
+                state_ready = merge_state in ("CLEAN", "HAS_HOOKS") or advisory_unstable or (
                     merge_state == "BLOCKED" and pr["reviewDecision"] == "REVIEW_REQUIRED"
                 )
                 if state_ready and pr["mergeable"] == "MERGEABLE" and base_oid:
@@ -614,7 +630,7 @@ def main() -> None:
         parser.error("--board-head needs a full SHA and --until ready")
     repo, pr = parse_target(args.pr, args.repo)
     watcher = Watcher(repo, pr, args.until, max(args.interval, 5), args.board_head, args.board_base)
-    _lock = lock(repo, pr, watcher.path.parent)
+    _lock = lock(repo, pr, watcher.path.parent, board=bool(args.board_head))
     watcher.run()
 
 

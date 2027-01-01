@@ -110,6 +110,18 @@ if ! shared_paths_inside; then
   echo "   ! .agents/ resolves outside the project — using .claude/super-board/pack/" >&2
 fi
 
+# Closeout state also exists on projects that skipped onboard or used an
+# earlier installer. Keep it out of the clean-checkout check on the next run.
+for state in pr-wait retro-locks; do
+  state_dir="$TARGET/.claude/super-board/$state"
+  if project_path "$state_dir" "$state_dir/.gitignore"; then
+    mkdir -p "$state_dir"
+    if [ ! -e "$state_dir/.gitignore" ]; then
+      (set -C; printf '*\n' > "$state_dir/.gitignore") || [ -f "$state_dir/.gitignore" ]
+    fi
+  fi
+done
+
 # Read the previous version before the copy overwrites VERSION. An install made
 # before .agents/ existed keeps its VERSION under .claude/skills/super-board.
 PREV_VERSION=""

@@ -32,11 +32,22 @@ def publish(args):
     root = Path(config["repo"].get("path", ".")).resolve()
     locks = root / ".claude" / "super-board" / "retro-locks"
     locks.mkdir(parents=True, exist_ok=True)
+    try:
+        with (locks / ".gitignore").open("x", encoding="utf-8") as ignore:
+            ignore.write("*\n")
+    except FileExistsError:
+        pass
 
     with (locks / f"{repo.replace('/', '+')}+{args.pr}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         pages = json.loads(guarded("--kind", "comments", "--", "api", endpoint, "--paginate", "--slurp"))
-        existing = [c for page in pages for c in page if c["body"].partition("\n")[0].rstrip("\r") == marker]
+        publisher = json.loads(guarded("--kind", "object", "--", "api", "user")).get("id")
+        if type(publisher) is not int or publisher < 1:
+            raise ValueError("GitHub publisher account ID missing")
+        existing = [
+            c for page in pages for c in page
+            if c["user"].get("id") == publisher and c["body"].splitlines()[:1] == [marker]
+        ]
 
         pr = json.loads(guarded("--kind", "object", "--", "pr", "view", str(args.pr), "--repo", repo,
                                 "--json", "number,state,isDraft,headRefOid,baseRefName"))
@@ -53,9 +64,6 @@ def publish(args):
         method = "POST"
         if existing:
             comment = existing[0]
-            viewer = json.loads(guarded("--kind", "object", "--", "api", "user"))["login"]
-            if comment["user"].get("login") != viewer:
-                raise ValueError("the current GitHub user does not own the report")
             method = "PATCH"
             endpoint = f"repos/{repo}/issues/comments/{comment['id']}"
 

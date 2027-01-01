@@ -36,7 +36,9 @@ Do not run full-stop for the merge path, including policy-based human gates.
    python3 <babysit-pr-dir>/scripts/pr-wait <PR> --repo <owner/repo> --board-head <reviewed-SHA> --board-base <base>
    ```
    Exit 0 proves readiness on that head. A repository can have no CI or review
-   bots. If checks or gating bots are present, wait for their results. The
+   bots. Wait for required checks and gating review bots. Without configured
+   required checks, ordinary CI checks still gate. Advisory checks do not
+   hold readiness when they explain an `UNSTABLE` state. The
    watcher also checks the base, draft/WIP, changes requested, review threads,
    queue and auto-merge, and returns after 15 minutes if readiness remains
    unconfirmed. An exit of 6 invalidates the review. Use the normal fresh-review
@@ -85,7 +87,8 @@ Do not run full-stop for the merge path, including policy-based human gates.
   ```
   Use the PR number from the verified PR, even when it differs from the issue
   number. Pass `--manual` only for an explicit manual command. The helper owns
-  the PR comment lookup, deduplication, marker, and write. Do not post or
+  the PR comment lookup, deduplication by authenticated GitHub account ID,
+  marker, and write. Do not post or
   refresh the report using any other command. A retry on the same head returns
   `unchanged`; an explicit manual run can refresh the owned report in place.
   Handle exit 6 as stale review evidence and 79 as a required-evidence halt.

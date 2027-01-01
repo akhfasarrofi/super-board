@@ -3,6 +3,8 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import subprocess
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -53,6 +55,55 @@ class FullStopWatcherTests(unittest.TestCase):
         self.watcher.poll()
         self.watcher.fetch_checks.return_value = {"CI": {"bucket": "fail", "link": "/checks/1"}}
         self.assertIn("required check failed", self.expect_exit(1))
+
+    def test_unstable_with_advisory_checks_is_ready(self):
+        for advisory in ("CodeRabbit", "optional scan"):
+            for bucket in ("pending", "fail"):
+                with self.subTest(advisory=advisory, bucket=bucket):
+                    self.pr["mergeStateStatus"] = "UNSTABLE"
+                    self.watcher.prev_snapshot = None
+                    self.watcher.required = {"CI"}
+                    self.watcher.fetch_checks.return_value = {
+                        "CI": {"bucket": "pass", "link": "/ci"},
+                        advisory: {"bucket": bucket, "description": "", "link": "/advisory"},
+                    }
+                    with patch.object(watch, "gh", return_value=SimpleNamespace(stdout="0")):
+                        self.assertIn("ready for human merge", self.expect_exit(0, polls=2))
+
+    def test_unstable_keeps_required_and_gating_bot_checks(self):
+        self.pr["mergeStateStatus"] = "UNSTABLE"
+        self.watcher.required = {"CI", "CodeRabbit"}
+        checks = {"CI": {"bucket": "pass", "link": "/ci"},
+                  "CodeRabbit": {"bucket": "pending", "description": "", "link": "/rabbit"},
+                  "optional scan": {"bucket": "fail", "link": "/advisory"}}
+        self.watcher.fetch_checks.return_value = checks
+        self.watcher.poll()
+        self.watcher.poll()
+        checks["CodeRabbit"]["bucket"] = "fail"
+        self.assertIn("required check failed: CodeRabbit", self.expect_exit(1))
+        checks["CodeRabbit"]["bucket"] = "pass"
+        checks["Greptile"] = {"bucket": "pending", "link": "/review"}
+        self.watcher.poll()
+        self.watcher.poll()
+        checks["Greptile"]["bucket"] = "fail"
+        self.assertIn("greptile check failed", self.expect_exit(1))
+
+    def test_unstable_without_advisory_explanation_stays_pending(self):
+        self.pr["mergeStateStatus"] = "UNSTABLE"
+        self.watcher.required = {"CI"}
+        self.watcher.fetch_checks.return_value = {"CI": {"bucket": "pass", "link": "/ci"}}
+        self.watcher.poll()
+        self.watcher.poll()
+
+    def test_board_state_is_ignored_in_a_clean_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(["git", "init", "-q", directory], check=True)
+            with patch.object(watch.Path, "cwd", return_value=Path(directory)):
+                watcher = watch.Watcher("test/test", 1, "ready", 5, HEAD, "staging")
+            with watch.lock("test/test", 1, watcher.path.parent, board=True):
+                watcher.save()
+            status = subprocess.check_output(["git", "-C", directory, "status", "--porcelain"], text=True)
+            self.assertEqual(status, "")
 
     def test_author_note_alone_is_not_a_finding(self):
         note = {"id": "1", "body": "<!-- super-board:author-note v1 key=test -->",

@@ -43,6 +43,32 @@ for helper in super-board-approval.py super-board-github-read.py super-board-pro
   echo "$OUT" | q '.missing == []' || fail "repair must leave no missing scripts: $OUT"
 done
 
+# A same-version upgrade must repair the closeout pack when old onboard checks
+# installed none of the new pieces.
+closeout=(full-stop babysit-pr file-pr leaving-pr-comments retro)
+for skill in "${closeout[@]}"; do rm "$T/.claude/skills/$skill"; done
+rm "$T/.claude/bin/super-board-retro.py"
+for state in pr-wait retro-locks; do
+  mkdir -p "$T/.claude/super-board/$state"
+  rm -f "$T/.claude/super-board/$state/.gitignore"
+  touch "$T/.claude/super-board/$state/existing.lock"
+done
+OUT=$(python3 "$SETUP" check --root "$T" || true)
+echo "$OUT" | q '.installed_version == .pack_version and .upgrade == false' \
+  || fail "fixture must use the current version: $OUT"
+for missing in "${closeout[@]/#/skill }" 'script super-board-retro.py'; do
+  echo "$OUT" | q --arg missing "$missing" '.missing | index($missing)' \
+    || fail "missing $missing must be reported"
+done
+OUT=$(python3 "$SETUP" fix --root "$T" --no-helpers || true)
+echo "$OUT" | q '.missing == [] and .upgraded == false' || fail "same-version repair failed: $OUT"
+test -x "$T/.claude/bin/super-board-retro.py" || fail "repair did not install the helper"
+test -x "$T/.claude/skills/babysit-pr/scripts/pr-wait" || fail "repair did not install the watcher"
+for state in pr-wait retro-locks; do
+  git -C "$T" check-ignore ".claude/super-board/$state/existing.lock" >/dev/null \
+    || fail "installer must ignore pre-existing $state data"
+done
+
 # Resolve the display label independently of the GitHub Project login.
 printf '%s\n' '{"project":{"owner":"fixture-org"},"owner_display_name":"  Project Lead  "}' > "$WORK/owner.json"
 python3 "$SETUP" owner-name --config "$WORK/owner.json" | q '.owner_display_name == "Project Lead"' \
@@ -357,4 +383,4 @@ done
 N=$(find "$R/.claude/super-board/backup" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
 [ "$N" = 2 ] || fail "two fixes must keep two distinct backups, got $N"
 
-echo "PASS: test-setup.sh (14 scenarios)"
+echo "PASS: test-setup.sh (15 scenarios)"

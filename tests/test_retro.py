@@ -27,13 +27,14 @@ elif args[:3] == ['pr', 'view', '12']:
                           isDraft=False, baseRefName='main',
                           headRefOid=os.environ.get('PR_HEAD', 'a' * 40))))
 elif args == ['api', 'user']:
-    print('{"login":"tester"}')
+    print('{"id":101,"login":"tester"}')
 elif args[:3] in (['api', '--method', 'POST'], ['api', '--method', 'PATCH']):
     expected = 'repos/x/y/issues/12/comments' if args[2] == 'POST' else 'repos/x/y/issues/comments/5'
     assert args == ['api', '--method', args[2], expected, '--input', '-'], args
-    result = dict(id=5, user={'login': 'tester'}, created_at='now', updated_at='now',
+    result = dict(id=5, user={'id': 101, 'login': 'tester'}, created_at='now', updated_at='now',
                   html_url='https://github.com/x/y/pull/12#issuecomment-5', **json.load(sys.stdin))
-    comments.write_text(json.dumps([result]))
+    rows = [row for row in json.loads(comments.read_text()) if row["id"] != result["id"]]
+    comments.write_text(json.dumps(rows + [result]))
     if os.environ.get('LOSE_RESPONSE'):
         sys.exit(1)
     print(json.dumps(result))
@@ -98,6 +99,28 @@ class RetroTests(unittest.TestCase):
         log = (self.root / "gh.log").read_text()
         self.assertEqual(log.count('"POST"'), 1)
         self.assertEqual(log.count('"PATCH"'), 1)
+
+    def test_foreign_markers_do_not_count_and_are_preserved(self):
+        foreign = [{"id": n, "user": {"id": n, "login": "someone"},
+                    "body": f"<!-- super-board:retro head={HEAD} -->\nForeign report.",
+                    "created_at": "now", "updated_at": "now"} for n in (10, 11)]
+        self.comments.write_text(json.dumps(foreign))
+        result = self.run_retro()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/pull/12#issuecomment-5", result.stdout)
+        self.assertEqual(self.run_retro().stdout.strip(), "unchanged")
+        self.body.write_text("Refresh my own report.")
+        self.assertEqual(self.run_retro("--manual").returncode, 0)
+        rows = json.loads(self.comments.read_text())
+        self.assertEqual(rows[:-1], foreign)
+        self.assertTrue(rows[-1]["body"].endswith("Refresh my own report."))
+
+    def test_lock_state_does_not_dirty_checkout(self):
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        self.assertEqual(self.run_retro().returncode, 0)
+        paths = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"],
+                                        cwd=self.root, text=True).splitlines()
+        self.assertNotIn(".claude/super-board/retro-locks/x+y+12.lock", paths)
 
     def test_changed_head_fails_before_write(self):
         self.assertEqual(self.run_retro(PR_HEAD="b" * 40).returncode, 6)
