@@ -99,6 +99,20 @@ sys.exit(r.get('rc', 0))
         self.env['SB_GITHUB_READ_STRICT'] = '1'
         self.assertEqual(self.read([{'out': 'not json'}]).returncode, 79, 'fixed-command scripts still halt')
 
+    def test_slurp_cannot_use_gh_output_filters(self):
+        for flags in [['--jq', '.'], ['-q', '.'], ['--template={{.}}'], ['-t', '{{.}}']]:
+            with self.subTest(flags=flags):
+                result = self.read([{'out': '[[]]'}], command=[
+                    'api', 'repos/x/y/labels', '--paginate', '--slurp', *flags])
+                self.assertEqual(result.returncode, 64, result.stderr)
+                self.assertIn('pipe the validated output to jq', result.stderr)
+                self.assertFalse(self.log.exists(), 'invalid flags should never run gh')
+                self.assertFalse(self.halt.exists(), 'invalid flags should not halt other lanes')
+        result = self.read([{'out': '[[]]'}], 'array',
+                           ['api', 'repos/x/y/labels', '--paginate', '--slurp'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '[[]]')
+
     def test_no_mutation_can_be_retried(self):
         for command in [['pr', 'merge', '1'], ['issue', 'comment', '1'],
                         ['api', 'graphql', '-f', 'query=mutation { deleteIssue }'],

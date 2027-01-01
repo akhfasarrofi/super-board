@@ -628,6 +628,7 @@ Claim uses a **GitHub Issue assignee mutex** — atomic compare-and-set via `gh 
    ├─ On 422 / conflict → another worker has it; skip this dispatch.
    └─ On success → continue. Apply descriptive label
        (loop:in-build / loop:in-qa / loop:in-review) for UI clarity only.
+       These labels are optional. An absent label needs no required GitHub read.
 2. SANITY CHECK: issue body has `## Acceptance Criteria` with ≥1 bullet
    ├─ Missing → write the full Block template (see §4) with reason ❓
    │           release claim (`gh issue edit --remove-assignee`)

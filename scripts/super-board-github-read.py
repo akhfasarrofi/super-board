@@ -312,6 +312,11 @@ def validate(text, kind, meta=None):
 def read(args, kind='json', meta=None, recovering=False):
     if not read_only(args):
         raise ValueError('retry helper accepts read-only GitHub commands only')
+    if args[0] == 'api':
+        flags = {arg.partition('=')[0] for arg in args[1:] if arg != '--slurp=false'}
+        if '--slurp' in flags and flags & {'--jq', '-q', '--template', '-t'}:
+            raise ValueError('gh api --slurp cannot be combined with --jq or --template; '
+                             'pass the raw pages to this helper and pipe the validated output to jq')
     # A diff read with no meta is the caller's malformed read, not missing evidence:
     # fail this call (exit 64), never retry or halt.
     if kind == 'diff' and not isinstance(meta, dict):
