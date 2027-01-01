@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+from emil_fixture import make_archive
+
 KIT = Path(os.environ.get('SB_TEST_PACK', Path(__file__).resolve().parents[1]))
 NAMES = ['super-board','super-build','super-qa','super-review','super-collect','visual','git-sync','ui-refine-loop','pr-security-review',
          'test-driven-development','incremental-implementation','api-and-interface-design','code-review-and-quality','debugging-and-error-recovery','git-workflow-and-versioning','documentation-and-adrs',
@@ -25,6 +27,7 @@ class Dispatch(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ['PATH'],
                         SUPER_BOARD_SKILLS_HOME=str(self.home), SB_GITHUB_RETRY_DELAY='0',
                         SB_GITHUB_HALT_FILE=str(self.base / 'halt.json'), CALL_LOG=str(self.base / 'calls.jsonl'))
+        self.env["SUPER_BOARD_EMIL_TARBALL"] = make_archive(self.base / "emil.tgz")
         subprocess.run(['git','init','-q',str(self.root)], check=True)
         self.config = self.base / 'config.json'
         self.config.write_text('{"max_workers":1,"verify_commands":["git diff --check"],"usage_fallback":"codex"}')

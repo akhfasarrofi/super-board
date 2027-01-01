@@ -11,6 +11,8 @@ GET="$PACK/get.sh"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+export SUPER_BOARD_EMIL_TARBALL="$WORK/emil.tgz"
+python3 tests/emil_fixture.py "$SUPER_BOARD_EMIL_TARBALL"
 
 # A tarball shaped like GitHub's: one top-level folder holding the pack.
 mkdir -p "$WORK/src/super-board-test"
@@ -129,7 +131,7 @@ out=$(bash "$GET" --target "$T" 2>&1) || fail "grouped-output install failed: $o
 order=$(printf '%s\n' "$out" | grep -oE '^(🧩|🔍|📦|🔧|🧠|🔒|🎉|👉)' | tr -d '\n')
 [ "$order" = "🧩🔍📦🔧🧠🔒🎉👉" ] || fail "groups out of order ($order): $out"
 printf '%s\n' "$out" | grep -q '^   ✓ curl · tar · python3 · gh · jq · node$' || fail "checks line wrong: $out"
-printf '%s\n' "$out" | grep -q '^   🛡️  6 guard hooks → .claude/settings.json (new file)$' || fail "guard line wrong: $out"
+printf '%s\n' "$out" | grep -q '^   🛡️  7 guard hooks → .claude/settings.json (new file)$' || fail "guard line wrong: $out"
 printf '%s\n' "$out" | grep -q '^   ! CLAUDE.md holds its own rules — onboard offers a merge$' || fail "CLAUDE.md hint missing: $out"
 printf '%s\n' "$out" | grep -q '^🧠 helper skills: installed$' || fail "helper line wrong: $out"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 13 ] || fail "output should stay ≤ 13 lines: $out"
@@ -181,6 +183,20 @@ test_legacy_ref() {
 regressions=0
 (test_codex_host) || regressions=1
 (test_legacy_ref) || regressions=1
+T="$WORK/remove"; mkdir -p "$T"
+bash "$GET" --target "$T" >/dev/null
+: > "$NPX_LOG"
+bash "$GET" --remove-emil-skills --target "$T" >/dev/null
+[ ! -s "$NPX_LOG" ] || fail "Emil removal ran upstream installers"
+[ ! -e "$T/.claude/skills/emil-design-eng" ] || fail "Emil removal kept the unchanged install"
+[ -f "$T/.claude/skills/super-board/SKILL.md" ] || fail "Emil removal touched the board skill"
+T="$WORK/linked"; mkdir -p "$T" "$WORK/external"
+ln -s "$WORK/external" "$T/.agents"
+: > "$NPX_LOG"
+bash "$GET" --target "$T" > "$WORK/linked.log" 2>&1
+[ ! -s "$NPX_LOG" ] || fail "external directory did not stop upstream installers"
+[ -z "$(ls -A "$WORK/external")" ] || fail "install wrote outside the project"
+[ -f "$T/.claude/skills/emil-design-eng/SKILL.md" ] || fail "Emil fallback was not installed"
 [ "$regressions" -eq 0 ] || exit 1
 
-echo "PASS: test-get.sh (13 cases)"
+echo "PASS: test-get.sh (15 cases)"

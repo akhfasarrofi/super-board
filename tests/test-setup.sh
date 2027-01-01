@@ -11,6 +11,8 @@ PACK="$PWD"
 SETUP="$PACK/scripts/super-board-setup.py"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+export SUPER_BOARD_EMIL_TARBALL="$WORK/emil.tgz"
+python3 tests/emil_fixture.py "$SUPER_BOARD_EMIL_TARBALL"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 export HOME="$WORK/home"; mkdir -p "$HOME"
 export SUPER_BOARD_PACK="$PACK"

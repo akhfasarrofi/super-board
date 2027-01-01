@@ -18,6 +18,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 INSTALL="../install.sh"
+EMIL_FIXTURE=$(mktemp -d)
+trap 'rm -rf "$EMIL_FIXTURE"' EXIT
+export SUPER_BOARD_EMIL_TARBALL="$EMIL_FIXTURE/emil.tgz"
+python3 emil_fixture.py "$SUPER_BOARD_EMIL_TARBALL"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 plant_decoys() { for d in decoy-one decoy-two decoy-three; do mkdir -p "$1/.claude/skills/$d"; touch "$1/.claude/skills/$d/SKILL.md"; done; }
@@ -27,7 +31,8 @@ decoys_intact() { [ "$(ls "$1/.claude/skills" | grep -c '^decoy')" -eq 3 ]; }
 unset CODEX_THREAD_ID CODEX_SESSION_ID SUPER_BOARD_HOST
 
 SKILLS="super-board super-build super-qa super-review"
-ALL_SKILLS="$SKILLS super-collect ui-refine-loop visual git-sync pr-security-review"
+EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
+ALL_SKILLS="$SKILLS super-collect ui-refine-loop visual git-sync pr-security-review $EMIL_SKILLS"
 
 # 1 — a fresh project: plain directories, nothing to preserve. Every primary and
 #     secondary skill lands, and both workflows.
@@ -89,7 +94,8 @@ PACK="$T/_skills/vendor/super-board"
 mkdir -p "$PACK" "$T/.agents/skills" "$T/.claude/skills"
 cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks "$PACK/"
 for s in $ALL_SKILLS; do
-  ln -s "../../_skills/vendor/super-board/skills/$s" "$T/.agents/skills/$s"
+  case " $EMIL_SKILLS " in *" $s "*) continue ;; esac
+  ln -s "$PACK/skills/$s" "$T/.agents/skills/$s"
   ln -s "../../.agents/skills/$s" "$T/.claude/skills/$s"
 done
 plant_decoys "$T"
@@ -97,8 +103,11 @@ for run in 1 2; do
   OUT=$("$PACK/install.sh" --no-hooks "$T" 2>&1) || fail "self-vendored refresh failed: $OUT"
   diff -qr ../skills "$PACK/skills" >/dev/null || fail "self-vendored refresh changed the source skills"
   for s in $ALL_SKILLS; do
-    [ -L "$T/.claude/skills/$s" ] && [ -L "$T/.agents/skills/$s" ] \
-      || fail "self-vendored refresh replaced a link for $s"
+    [ -L "$T/.claude/skills/$s" ] || fail "self-vendored refresh replaced the host link for $s"
+    case " $EMIL_SKILLS " in
+      *" $s "*) [ ! -L "$T/.agents/skills/$s" ] || fail "upstream $s should be a local copy" ;;
+      *) [ -L "$T/.agents/skills/$s" ] || fail "self-vendored refresh replaced the shared link for $s" ;;
+    esac
     [ -f "$T/.claude/skills/$s/SKILL.md" ] || fail "self-vendored refresh lost $s"
   done
   decoys_intact "$T" || fail "self-vendored refresh: DECOYS DESTROYED"
@@ -192,6 +201,16 @@ done
 [ ! -e "$T/.claude/skills/cleanup-wt" ] || fail "cleanup-wt is a hook now, not a skill"
 [ ! -e "$T/.claude/hooks/dev" ] && [ ! -e "$T/.claude/hooks/gate-skill-evals.py" ] || fail "hooks/dev/ (skill-eval gate) must never be installed into a target"
 S="$T/.claude/settings.json"
+for skill in $EMIL_SKILLS; do
+  grep -qx "name: $skill" "$T/.claude/skills/$skill/SKILL.md" || fail "$skill is unreadable"
+  grep -qx "MIT License" "$T/.claude/skills/$skill/LICENSE" || fail "$skill is missing its notice"
+done
+[ ! -e "$T/.claude/skills/ask-emil" ] || fail "ask-emil must not be installed"
+jq -e '
+  def motion_guard: any(.hooks[]; .command | contains("guard-animation.py"));
+  any(.hooks.PreToolUse[]; .matcher == "Edit|MultiEdit|Write" and motion_guard)
+    and any(.hooks.PostToolUse[]; .matcher == "Skill" and motion_guard)
+' "$S" >/dev/null || fail "animation guard events are not wired"
 jq -e '.permissions.allow == ["Bash(ls:*)"]' "$S" >/dev/null || fail "existing permissions were lost"
 jq -e '[.hooks.PreToolUse[].hooks[].command] | index("echo mine") != null' "$S" >/dev/null || fail "existing PreToolUse hook was lost"
 jq -e '.hooks.Stop[0].hooks[0].command == "echo stop"' "$S" >/dev/null || fail "existing Stop hook was lost"
@@ -269,7 +288,7 @@ OUT=$(SUPER_BOARD_QUIET_NEXT=1 "$INSTALL" "$T" 2>&1)
 [ "$(echo "$OUT" | head -1)" = "🔧 installing" ] || fail "quiet mode should start at the installing group, got: $OUT"
 echo "$OUT" | grep -q "next:" && fail "quiet mode must not print the next step"
 echo "$OUT" | grep -q "✓ skills, scripts and workflows → .agents/" || fail "quiet mode should print the grouped files line"
-echo "$OUT" | grep -q "🛡️  6 guard hooks → .claude/settings.json (new file)" || fail "guard line should count hooks, got: $OUT"
+echo "$OUT" | grep -q "🛡️  7 guard hooks → .claude/settings.json (new file)" || fail "guard line should count hooks, got: $OUT"
 [ "$(echo "$OUT" | wc -l | tr -d ' ')" -le 3 ] || fail "grouped output should be ≤ 3 lines here, got: $OUT"
 rm -rf "$T"
 

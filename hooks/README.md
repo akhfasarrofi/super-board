@@ -8,10 +8,18 @@ protected-push guard (opt-in) and the dev-only skill-eval gate.
 - `guard-worktree-path.py` — PreToolUse `Bash`: denies `git worktree add|move` whose target resolves outside `<repo>/.claude/worktrees/` (honours `cd X &&`, `git -C X`).
 - `guard-secrets.py` — PreToolUse `Bash|Read|Grep`: denies reading or piping dotenv files, SSH keys, `.npmrc`, `credentials(.json)`, service-account JSON and `.pem`; `.env.example` stays readable. One plain call to `super-board-env-check.sh KEY…` is allowed: it prints present / empty / missing per key and never a value (no pipe, chain or redirect may ride along).
 - `guard-key-literals.py` — PreToolUse `Edit|MultiEdit|Write|NotebookEdit|Bash`: denies writing a live-looking API key into a file; PostToolUse `Edit|MultiEdit|Write|NotebookEdit`: flags one already on disk. Reports line numbers, never the value.
+- `guard-animation.py` — PreToolUse `Edit|MultiEdit|Write` checks for changes to web motion. Invoke `emil-design-eng` with Claude's Skill tool to unlock animation edits in the current session or lane agent. The hook records successful invocations through PostToolUse `Skill`. Use `ui-research` and `animation-vocabulary` when helpful. Codex and OpenCode are untested.
 - `guard-delete-outside.py` — PreToolUse `Bash`: denies `rm`, `rmdir`, `unlink`, `find … -delete` / `-exec rm` and `git clean` whose target resolves outside `$CLAUDE_PROJECT_DIR`, and always `/` or `~` itself (honours `cd X &&`, `git -C X`, `~`, `$HOME`). Inside `/tmp`, `/private/tmp`, `/var/folders` and `$TMPDIR` stays allowed. A path whose value is only known at run time (`$(…)`, a variable set earlier in the same command) is allowed.
 - `cleanup-wt.py` — SessionStart (`--auto`): when a base branch tip moved since the last session, removes worktrees and local branches already merged into it. The merge gate also runs it with `--post-merge` after every merge. Never deletes unmerged work (a dirty worktree on a merged branch is wip-committed and its branch kept), never touches bases or the worktree it runs in, and writes a recovery TSV to `<git-common-dir>/cleanup-wt/<timestamp>.tsv` before acting. Restore with `git branch <name> <sha>`. A manual dry run (`python3 .claude/hooks/cleanup-wt.py`, then `--apply`) still works.
 
 ## Enable
+
+The animation guard checks source patterns in Claude's native file tools. It
+recognizes CSS, inline style props, local object literals passed directly to
+`style`, `sx`, or `css`, and common CSS-in-JS templates. The scan has no
+cross-file or runtime value tracking. Framer Motion prop variables, standalone
+`cva()` recipes, computed class strings, direct DOM style assignments, standalone
+`keyframes` templates, and shell writes are outside its coverage.
 
 `install.sh` does this for you: it copies the scripts to `.claude/hooks/` in the target
 project and merges the block below (kept in `settings-snippet.json`) into
@@ -52,6 +60,15 @@ project and merges the block below (kept in `settings-snippet.json`) into
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-key-literals.py"
           }
         ]
+      },
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-animation.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -61,6 +78,15 @@ project and merges the block below (kept in `settings-snippet.json`) into
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-key-literals.py"
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-animation.py"
           }
         ]
       }

@@ -55,6 +55,7 @@ import json
 import os
 import platform
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -73,6 +74,7 @@ OLD_LABELS = {
     "qa-only": "qa", "type:qa": "qa", "kind:qa": "qa",
 }
 SKILLS = ["super-board", "super-build", "super-qa", "super-review", "super-collect", "visual", "git-sync", "ui-refine-loop", "pr-security-review"]
+SKILLS += ["emil-design-eng", "ui-research", "animation-vocabulary"]
 OLD_SKILL_DIRS = ["super-refine", "cleanup-wt", "arch-loop"]
 BIN = ["super-board-project-verifier.py", "super-board-skills-ready.py", "super-board-host.sh", "super-board-codex-wave.sh", "super-board-lane.sh", "super-board-codex-lane.sh", "super-board-calibration.py", "super-board-verification-ready.py", "super-board-github-read.py", "super-board-collect-state.py", "super-board-run.sh", "super-board-gh-guard.sh", "super-board-card.sh", "super-board-status.py", "super-board-wave-plan.sh",
        "super-board-deps.sh", "super-board-preflight.sh", "super-board-merge-gate.sh",
@@ -318,7 +320,12 @@ def check(root, pack, host="claude", home=None, catalog=None):
     hook_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(pack, "hooks", "*.py"))) if pack else []
     missing += [f"hook {h}" for h in hook_files if not os.path.isfile(os.path.join(claude, "hooks", h))]
     wired = settings_commands(root)
-    unwired = [c for c in snippet_commands(pack) if c not in wired]
+    commands = snippet_commands(pack)
+    if any(command.endswith("/guard-animation.py") for command in commands):
+        guard = os.path.join(pack, "hooks", "guard-animation.py")
+        if run([sys.executable, guard, "--skill-available", root]).returncode:
+            commands = [command for command in commands if not command.endswith("/guard-animation.py")]
+    unwired = [c for c in commands if c not in wired]
     if unwired:
         missing.append(f"settings.json: {len(unwired)} guard entr{'y' if len(unwired) == 1 else 'ies'}")
     old_dirs = [d for d in OLD_SKILL_DIRS if os.path.isdir(os.path.join(claude, "skills", d))]
@@ -406,6 +413,19 @@ def fix(root, pack, helpers=True, dry=False, host="claude", home=None, catalog=N
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     to_backup = [os.path.join(claude, "settings.json"), os.path.join(claude, "super-board", "configs")]
     to_backup += [os.path.join(claude, "skills", d) for d in before["old_dirs"]]
+    paths_check = os.path.join(pack, "scripts", "super-board-install-paths.py") if pack else None
+    if paths_check and os.path.isfile(paths_check):
+        inside = runpy.run_path(paths_check)["inside"]
+        state = os.path.join(claude, "super-board")
+        config_paths = [os.path.join(root, name) for name in before["configs"]]
+        if not inside(root, state, os.path.join(state, "backup"), os.path.join(state, "upgrade.json"),
+                      *to_backup[2:], *config_paths, *(path + ".tmp" for path in config_paths)):
+            return {**before, "green": False,
+                    "missing": ["onboard repair destinations resolve outside the project", *before["missing"]]}
+        if helpers and not inside(root, *(os.path.join(root, folder, "skills")
+                                         for folder in (".agents", ".claude", ".codex", ".opencode"))):
+            helpers = False
+            notes.append("helper skills skipped: a skill directory resolves outside the project")
     bdir = None
     if not dry and (before["missing"] or before["old_dirs"] or before["configs"] or before["upgrade"]):
         bdir = backup(root, to_backup, stamp)

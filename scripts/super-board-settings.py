@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """super-board-settings.py — merge into .claude/settings.json without losing anything.
 
-    super-board-settings.py hooks <settings.json> <snippet.json> [...] [--dry-run]
+    super-board-settings.py hooks <settings.json> <snippet.json> [...] [--skip-animation] [--dry-run]
     super-board-settings.py allow <settings.json> <rule> [<rule> ...]  [--dry-run]
 
 `hooks` adds each hook command from the snippets once per event + matcher
@@ -20,6 +20,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 
 
@@ -39,17 +40,47 @@ def load(path: str):
 
 def save(path: str, data: dict) -> None:
     if os.path.exists(path):
-        backup = f"{path}.bak-{time.strftime('%Y%m%d%H%M%S')}"
-        shutil.copy2(path, backup)
+        prefix = f"{os.path.basename(path)}.bak-{time.strftime('%Y%m%d%H%M%S')}-"
+        with tempfile.NamedTemporaryFile(prefix=prefix, dir=os.path.dirname(path) or ".", delete=False) as backup_file:
+            with open(path, "rb") as original:
+                shutil.copyfileobj(original, backup_file)
+        backup = backup_file.name
         print(f"    ✓ backup: {backup}")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(path) or ".", delete=False) as f:
         json.dump(data, f, indent=2)
         f.write("\n")
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    if os.path.exists(path):
+        shutil.copymode(path, f.name)
+    os.replace(f.name, path)
+
+
+def skip_animation(settings: dict, snippets: list[dict]) -> list[str]:
+    """Filter the exact packaged command, including stale entries from an earlier install."""
+    removed = []
+    for snippet in snippets:
+        for event, entries in snippet["hooks"].items():
+            for entry in entries:
+                commands = [hook for hook in entry["hooks"]
+                            if hook["command"].endswith("/guard-animation.py")]
+                if not commands:
+                    continue
+                entry["hooks"] = [hook for hook in entry["hooks"] if hook not in commands]
+                active = settings.get("hooks", {}).get(event, [])
+                for installed in active[:]:
+                    if installed.get("matcher") != entry.get("matcher"):
+                        continue
+                    current = installed.get("hooks", [])
+                    remaining = [hook for hook in current if hook not in commands]
+                    if len(remaining) != len(current):
+                        installed["hooks"] = remaining
+                        if not remaining and set(installed) <= {"matcher", "hooks"}:
+                            active.remove(installed)
+                        removed.append(f"{event}: guard-animation.py")
+            entries[:] = [entry for entry in entries if entry["hooks"]]
+    return removed
 
 
 def merge_hooks(settings: dict, snippets: list[dict]) -> list[str]:
@@ -86,27 +117,36 @@ def merge_allow(settings: dict, rules: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     dry = "--dry-run" in argv
-    args = [a for a in argv if a != "--dry-run"]
+    disable_animation = "--skip-animation" in argv
+    args = [a for a in argv if a not in ("--dry-run", "--skip-animation")]
     if len(args) < 3 or args[0] not in ("hooks", "allow"):
         print(__doc__, file=sys.stderr)
         return 64
     verb, path, rest = args[0], args[1], args[2:]
     settings = load(path)
+    removed = []
     if verb == "hooks":
-        added = merge_hooks(settings, [json.load(open(p)) for p in rest])
+        snippets = [json.load(open(p)) for p in rest]
+        if disable_animation:
+            removed = skip_animation(settings, snippets)
+        added = merge_hooks(settings, snippets)
         noun = "hook command(s)"
     else:
         added = merge_allow(settings, rest)
         noun = "permission rule(s)"
-    if not added:
+    if not added and not removed:
         print("    ✓ already present — nothing to change")
         return 0
     if dry:
         for a in added:
             print(f"+ {a}")
+        for r in removed:
+            print(f"- {r}")
         return 0
     save(path, settings)
     print(f"    ✓ {len(added)} {noun} added")
+    if removed:
+        print(f"    ✓ {len(removed)} unavailable animation checks removed")
     return 0
 
 
