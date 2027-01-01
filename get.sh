@@ -7,8 +7,8 @@
 # Options (everything else that starts with "-" goes straight to install.sh):
 #   --target <dir>        project to install into (default: the current folder)
 #   --ref <tag|branch>    which version to fetch (default: the latest release)
-#   --no-helper-skills    skip upstream helper skills and cloudflare/security-audit-skill
-#                         for this install
+#   --no-helper-skills    skip Addy (or legacy Matt) and Cloudflare helpers
+#                         for this install. The pack still installs Emil.
 #   -h, --help            show this help
 # Passed through to install.sh: --no-hooks, --protect-main, --hosts=<list>, --remove-emil-skills.
 #

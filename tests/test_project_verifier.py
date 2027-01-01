@@ -2,11 +2,14 @@
 """Exercise project-map inspection and selection through the shipped CLI."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from emil_fixture import make_archive
 
 KIT = Path(__file__).resolve().parents[1]
 CLI = KIT / 'scripts/super-board-project-verifier.py'
@@ -139,8 +142,9 @@ class ProjectVerifier(unittest.TestCase):
         self.assertNotEqual(initial['inputs']['map'], self.run_cli()['inputs']['map'])
 
     def test_installed_helper_inspects_project_without_creating_verifier_coverage(self):
+        env = {**os.environ, "SUPER_BOARD_EMIL_TARBALL": make_archive(Path(self.temp.name) / "emil.tgz")}
         process = subprocess.run(['bash', str(KIT / 'install.sh'), '--no-hooks', str(self.root)],
-                                 capture_output=True, text=True)
+                                 env=env, capture_output=True, text=True)
         self.assertEqual(process.returncode, 0, process.stderr)
         installed = self.root / '.claude/bin/super-board-project-verifier.py'
         process = subprocess.run([sys.executable, str(installed), 'inspect', '--root', str(self.root),

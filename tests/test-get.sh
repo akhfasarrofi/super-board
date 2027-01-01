@@ -11,6 +11,8 @@ GET="$PACK/get.sh"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+export SUPER_BOARD_EMIL_TARBALL="$WORK/emil.tgz"
+python3 tests/emil_fixture.py "$SUPER_BOARD_EMIL_TARBALL"
 
 # A tarball shaped like GitHub's: one top-level folder holding the pack.
 mkdir -p "$WORK/src/super-board-test"

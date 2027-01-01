@@ -18,6 +18,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 INSTALL="../install.sh"
+EMIL_FIXTURE=$(mktemp -d)
+trap 'rm -rf "$EMIL_FIXTURE"' EXIT
+export SUPER_BOARD_EMIL_TARBALL="$EMIL_FIXTURE/emil.tgz"
+python3 emil_fixture.py "$SUPER_BOARD_EMIL_TARBALL"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 plant_decoys() { for d in decoy-one decoy-two decoy-three; do mkdir -p "$1/.claude/skills/$d"; touch "$1/.claude/skills/$d/SKILL.md"; done; }
@@ -88,23 +92,22 @@ rm -rf "$T"
 T=$(mktemp -d)
 PACK="$T/_skills/vendor/super-board"
 mkdir -p "$PACK" "$T/.agents/skills" "$T/.claude/skills"
-cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks ../vendor "$PACK/"
+cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks "$PACK/"
 for s in $ALL_SKILLS; do
-  case " $EMIL_SKILLS " in
-    *" $s "*) src="vendor/emilkowalski/skills/$s" ;;
-    *) src="skills/$s" ;;
-  esac
-  ln -s "$PACK/$src" "$T/.agents/skills/$s"
+  case " $EMIL_SKILLS " in *" $s "*) continue ;; esac
+  ln -s "$PACK/skills/$s" "$T/.agents/skills/$s"
   ln -s "../../.agents/skills/$s" "$T/.claude/skills/$s"
 done
 plant_decoys "$T"
 for run in 1 2; do
   OUT=$("$PACK/install.sh" --no-hooks "$T" 2>&1) || fail "self-vendored refresh failed: $OUT"
   diff -qr ../skills "$PACK/skills" >/dev/null || fail "self-vendored refresh changed the source skills"
-  diff -qr ../vendor "$PACK/vendor" >/dev/null || fail "self-vendored refresh changed the vendored skills"
   for s in $ALL_SKILLS; do
-    [ -L "$T/.claude/skills/$s" ] && [ -L "$T/.agents/skills/$s" ] \
-      || fail "self-vendored refresh replaced a link for $s"
+    [ -L "$T/.claude/skills/$s" ] || fail "self-vendored refresh replaced the host link for $s"
+    case " $EMIL_SKILLS " in
+      *" $s "*) [ ! -L "$T/.agents/skills/$s" ] || fail "upstream $s should be a local copy" ;;
+      *) [ -L "$T/.agents/skills/$s" ] || fail "self-vendored refresh replaced the shared link for $s" ;;
+    esac
     [ -f "$T/.claude/skills/$s/SKILL.md" ] || fail "self-vendored refresh lost $s"
   done
   decoys_intact "$T" || fail "self-vendored refresh: DECOYS DESTROYED"
@@ -116,7 +119,7 @@ rm -rf "$T"
 T=$(mktemp -d)
 PACK="$T/_skills/vendor/super-board"
 mkdir -p "$PACK" "$T/.claude/bin" "$T/.claude/workflows" "$T/.claude/hooks"
-cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks ../vendor "$PACK/"
+cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks "$PACK/"
 for group in scripts workflows hooks; do
   case "$group" in scripts) dest=bin ;; *) dest="$group" ;; esac
   for src in "$PACK/$group/"*; do
@@ -140,7 +143,7 @@ rm -rf "$T"
 T=$(mktemp -d)
 PACK="$T/super-board/vendor"
 mkdir -p "$PACK" "$T/.claude/skills"
-cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks ../vendor "$PACK/"
+cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks "$PACK/"
 ln -s "$T/super-board" "$T/.claude/skills/super-board"
 plant_decoys "$T"
 if OUT=$("$PACK/install.sh" --no-hooks "$T" 2>&1); then
@@ -157,7 +160,7 @@ rm -rf "$T"
 T=$(mktemp -d)
 PACK="$T/pack"
 mkdir -p "$PACK" "$T/.claude/skills"
-cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks ../vendor "$PACK/"
+cp -R ../install.sh ../VERSION ../skills ../scripts ../workflows ../hooks "$PACK/"
 mkdir -p "$PACK/skills/super-board/nested/super-board"
 ln -s "$PACK/skills/super-board/nested/super-board" "$T/.claude/skills/super-board"
 cp -R "$PACK/skills" "$T/expected-skills"
@@ -199,7 +202,8 @@ done
 [ ! -e "$T/.claude/hooks/dev" ] && [ ! -e "$T/.claude/hooks/gate-skill-evals.py" ] || fail "hooks/dev/ (skill-eval gate) must never be installed into a target"
 S="$T/.claude/settings.json"
 for skill in $EMIL_SKILLS; do
-  diff -r "../vendor/emilkowalski/skills/$skill" "$T/.claude/skills/$skill" || fail "$skill differs from the pinned snapshot"
+  grep -qx "name: $skill" "$T/.claude/skills/$skill/SKILL.md" || fail "$skill is unreadable"
+  grep -qx "MIT License" "$T/.claude/skills/$skill/LICENSE" || fail "$skill is missing its notice"
 done
 [ ! -e "$T/.claude/skills/ask-emil" ] || fail "ask-emil must not be installed"
 jq -e '

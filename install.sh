@@ -105,7 +105,7 @@ if ! shared_paths_inside; then
   SHARED="$TARGET/.claude/super-board/pack"
   if ! shared_paths_inside; then
     echo "   ! installation skipped: shared pack destinations resolve outside the project" >&2
-    exit 0
+    exit 1
   fi
   echo "   ! .agents/ resolves outside the project — using .claude/super-board/pack/" >&2
 fi
@@ -312,7 +312,8 @@ for host in $HOSTS; do
     esac
   done
 done
-python3 "$EMIL_INSTALLER" install "$TARGET" $HOSTS
+EMIL_RC=0
+python3 "$EMIL_INSTALLER" install "$TARGET" $HOSTS || EMIL_RC=$?
 if [ "$COPIED" -eq 1 ]; then
   echo "   ✓ skills, scripts and workflows → ${SHARED#$TARGET/}/ (copied into $LINKED: no symlinks here)"
 else
@@ -357,6 +358,7 @@ elif [ "$PROTECT" -eq 1 ]; then
 else
   echo "   ⏭️  guard hooks skipped (--no-hooks)"
 fi
+[ "$EMIL_RC" -eq 0 ] || exit "$EMIL_RC"
 
 # AGENTS.md: a re-install refreshes the managed super-board block and touches
 # nothing outside its markers. No block yet → onboard writes it (with consent).

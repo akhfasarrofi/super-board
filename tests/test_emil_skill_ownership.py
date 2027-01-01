@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
+from emil_fixture import make_archive
 
 PACK = Path(__file__).resolve().parents[1]
 SKILL = "emil-design-eng"
@@ -17,13 +18,16 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.root = Path(fixture.name) / "project"
         self.root.mkdir()
+        self.env = {**os.environ, "SUPER_BOARD_EMIL_TARBALL": make_archive(Path(fixture.name) / "emil.tgz")}
         self.shared = self.root / ".agents" / "skills" / SKILL
         self.claude = self.root / ".claude" / "skills" / SKILL
 
-    def run_installer(self, *flags):
+    def run_installer(self, *flags, expected=0):
         result = subprocess.run(["bash", str(PACK / "install.sh"), *flags, str(self.root)],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if expected:
+            self.assertIn("Emil skill installation failed", result.stderr)
 
     def put_custom(self, path, name="My local design skill"):
         path.mkdir(parents=True)
@@ -55,7 +59,7 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         self.claude.symlink_to(external, target_is_directory=True)
         dangling = self.claude.with_name("ui-research")
         dangling.symlink_to("missing", target_is_directory=True)
-        self.run_installer("--no-hooks")
+        self.run_installer("--no-hooks", expected=1)
         self.assert_custom(external)
         self.assertEqual(dangling.readlink(), Path("missing"))
 
@@ -88,12 +92,15 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         self.assertTrue((self.root / ".claude/skills/super-board/SKILL.md").is_file())
 
     def test_uninstall_keeps_unrecorded_even_when_identical_to_pack(self):
-        original = PACK / "vendor/emilkowalski/skills" / SKILL
-        shutil.copytree(original, self.shared)
-        self.run_installer("--no-hooks")
-        self.run_installer("--remove-emil-skills")
-        for file in original.iterdir():
-            self.assertEqual((self.shared / file.name).read_bytes(), file.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            subprocess.run(["bash", str(PACK / "install.sh"), "--no-hooks", temporary],
+                           env=self.env, check=True, capture_output=True)
+            original = Path(temporary) / ".agents/skills" / SKILL
+            shutil.copytree(original, self.shared)
+            self.run_installer("--no-hooks")
+            self.run_installer("--remove-emil-skills")
+            for file in original.iterdir():
+                self.assertEqual((self.shared / file.name).read_bytes(), file.read_bytes())
 
     def test_external_aliases_keep_project_boundaries_and_usable_hooks(self):
         for alias in (".claude", ".agents", ".claude/skills"):
@@ -106,8 +113,11 @@ class EmilSkillOwnershipTests(unittest.TestCase):
                 link.parent.mkdir(parents=True)
                 link.symlink_to(outside, target_is_directory=True)
                 result = subprocess.run(["bash", str(PACK / "install.sh"), str(root)],
-                                        capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                                        env=self.env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if alias == ".agents" else 1,
+                                 result.stdout + result.stderr)
+                if alias != ".agents":
+                    self.assertIn("destination unavailable", result.stderr)
                 self.assertEqual(link.readlink(), outside)
                 self.assertEqual([name.name for name in outside.iterdir()], ["keep"])
                 self.assertEqual((outside / "keep").read_text(), "mine")
@@ -130,7 +140,7 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         value["hooks"]["PreToolUse"].append({"matcher": "Write", "hooks": [
             {"type": "command", "command": "echo user hook"}]})
         settings.write_text(json.dumps(value))
-        self.run_installer()
+        self.run_installer(expected=1)
         self.assertNotIn("guard-animation.py", settings.read_text())
         self.assertIn("echo user hook", settings.read_text())
         self.assertEqual(self.claude.readlink(), Path("missing"))
@@ -149,6 +159,34 @@ class EmilSkillOwnershipTests(unittest.TestCase):
         self.run_installer("--remove-emil-skills")
         self.assertFalse(os.path.lexists(self.shared))
         self.assertTrue(self.claude.parent.is_symlink())
+
+    def test_unavailable_upstream_fails_and_preserves_user_skill(self):
+        self.put_custom(self.claude)
+        env = {**os.environ, "SUPER_BOARD_EMIL_TARBALL": str(self.root / "missing.tar.gz")}
+        result = subprocess.run(["bash", str(PACK / "install.sh"), str(self.root)],
+                                env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Emil skill installation failed", result.stderr)
+        self.assert_custom(self.claude)
+        self.assertFalse(self.claude.with_name("ui-research").exists())
+
+    def test_reinstall_uses_existing_skills_without_contacting_upstream(self):
+        self.run_installer()
+        Path(self.env["SUPER_BOARD_EMIL_TARBALL"]).unlink()
+        self.run_installer()
+        self.assertTrue((self.claude / "LICENSE").is_file())
+
+    def test_invalid_archive_leaves_emil_skills_uninstalled(self):
+        Path(self.env["SUPER_BOARD_EMIL_TARBALL"]).write_text("not an archive")
+        self.run_installer(expected=1)
+        self.assertFalse(self.claude.exists())
+        self.assertNotIn("guard-animation.py", (self.root / ".claude/settings.json").read_text())
+
+    def test_archive_path_escape_does_not_reach_the_project(self):
+        make_archive(self.env["SUPER_BOARD_EMIL_TARBALL"],
+                     {"skills/emil-design-eng/folder\\..\\..\\outside": b"unsafe"})
+        self.run_installer(expected=1)
+        self.assertFalse(self.claude.exists())
 
 
 if __name__ == "__main__":
