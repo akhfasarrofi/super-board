@@ -110,7 +110,7 @@ if ! shared_paths_inside; then
   echo "   ! .agents/ resolves outside the project — using .claude/super-board/pack/" >&2
 fi
 
-# Record an upgrade BEFORE the copy overwrites the old VERSION. An install made
+# Read the previous version before the copy overwrites VERSION. An install made
 # before .agents/ existed keeps its VERSION under .claude/skills/super-board.
 PREV_VERSION=""
 for d in "$SHARED/skills/super-board" "$TARGET/.claude/skills/super-board"; do
@@ -157,6 +157,59 @@ for source in map(Path, sys.argv[5:]):
         if dest == root or dest in root.parents or dest in src.parents or src in dest.parents:
             sys.exit(f"    ✗ refusing to install {skill}: source and destination overlap ({dest})")
 PY
+
+# Keep a pending migration before replacing VERSION. A failed install must not
+# rewrite a record that was already waiting for onboard.
+UPGRADE_FILE="$TARGET/.claude/super-board/upgrade.json"
+record_upgrade() {
+  project_path "$UPGRADE_FILE" || {
+    echo "    ✗ cannot record upgrade: $UPGRADE_FILE resolves outside the project" >&2
+    return 1
+  }
+  python3 - "$UPGRADE_FILE" "$1" "$PREV_VERSION" "$PACK_VERSION" $ADDED_SKILLS <<'PY'
+import json, os, sys, tempfile, time
+from pathlib import Path
+
+path, phase, previous, version, *added = sys.argv[1:]
+record = Path(path).resolve()
+try:
+    old = json.loads(record.read_text(encoding="utf-8"))
+    if not isinstance(old, dict) or not old.get("from") or not isinstance(old.get("added_skills", []), list):
+        sys.exit(f"    ✗ cannot record upgrade: invalid record at {path}")
+    if phase == "prepare":
+        sys.exit(0)
+except FileNotFoundError:
+    if phase == "finish":
+        sys.exit(0)
+    old = {}
+except (OSError, ValueError) as error:
+    sys.exit(f"    ✗ cannot read upgrade record at {path}: {error}")
+
+updated = {**old, "from": old.get("from", previous), "to": version,
+           "added_skills": sorted(set(old.get("added_skills", []) + added))}
+if updated == old:
+    sys.exit(0)
+updated["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+record.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=record.parent, delete=False) as stream:
+    json.dump(updated, stream, indent=2)
+temp = Path(stream.name)
+try:
+    if phase == "prepare":
+        try:
+            os.link(temp, record)
+        except FileExistsError:
+            pass
+    else:
+        temp.replace(record)
+finally:
+    temp.unlink(missing_ok=True)
+PY
+}
+if [ -n "$PREV_VERSION" ] && [ "$PREV_VERSION" != "$PACK_VERSION" ]; then
+  record_upgrade prepare
+  echo "   ⬆️  upgrade from $PREV_VERSION — onboard finishes it (config, labels, columns)"
+fi
 
 mkdir -p "$SHARED/skills" "$SHARED/bin" "$SHARED/workflows"
 
@@ -358,6 +411,21 @@ elif [ "$PROTECT" -eq 1 ]; then
 else
   echo "   ⏭️  guard hooks skipped (--no-hooks)"
 fi
+
+# Skipped links can leave a readable shared copy but no usable Claude install.
+# Check the host paths even when the external helper skills were already present.
+python3 - "$REPO_ROOT/scripts/super-board-skills-ready.py" "$TARGET/.claude" $SCRIPTS <<'PY'
+from pathlib import Path
+from runpy import run_path
+import sys
+
+readable = run_path(sys.argv[1])["readable"]
+host = Path(sys.argv[2])
+paths = [host / "skills/super-board/SKILL.md", *(host / "bin" / name for name in sys.argv[3:])]
+missing = [str(path) for path in paths if not readable(path)]
+if missing:
+    sys.exit("    ✗ super-board installation incomplete: missing or unreadable\n        " + "\n        ".join(missing))
+PY
 [ "$EMIL_RC" -eq 0 ] || exit "$EMIL_RC"
 
 # AGENTS.md: a re-install refreshes the managed super-board block and touches
@@ -373,22 +441,9 @@ if [ -f "$TARGET/CLAUDE.md" ] && ! grep -m1 -v '^[[:space:]]*$' "$TARGET/CLAUDE.
   echo "   ! CLAUDE.md holds its own rules — onboard offers a merge"
 fi
 
-# Upgrade record for onboard's 🔍 Checks (it migrates config, labels, columns).
-if [ -n "$PREV_VERSION" ] && [ "$PREV_VERSION" != "$PACK_VERSION" ] &&
-   project_path "$TARGET/.claude/super-board/upgrade.json"; then
-  mkdir -p "$TARGET/.claude/super-board"
-  python3 - "$TARGET/.claude/super-board/upgrade.json" "$PREV_VERSION" "$PACK_VERSION" $ADDED_SKILLS <<'PY'
-import json, sys, time
-path, frm, to, added = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-try:
-    old = json.load(open(path))
-except Exception:
-    old = {}
-rec = {"from": old.get("from", frm), "to": to, "added_skills": sorted(set(old.get("added_skills", []) + added)),
-       "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
-json.dump(rec, open(path, "w"), indent=2)
-PY
-  echo "   ⬆️  upgrade from $PREV_VERSION — onboard finishes it (config, labels, columns)"
+# A retry can succeed after VERSION changed but before a pending migration ran.
+if [ -f "$UPGRADE_FILE" ] && project_path "$UPGRADE_FILE"; then
+  record_upgrade finish
 fi
 
 if [ -z "$QUIET" ]; then

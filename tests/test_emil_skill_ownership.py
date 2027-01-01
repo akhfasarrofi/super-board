@@ -131,6 +131,71 @@ class EmilSkillOwnershipTests(unittest.TestCase):
                     self.assertEqual((root / ".claude/skills" / SKILL / "SKILL.md").is_file(),
                                      alias == ".agents")
 
+    def test_install_requires_board_skill_and_scripts_even_when_emil_is_present(self):
+        for alias in (".claude", ".claude/skills", ".claude/skills/super-board",
+                      ".claude/bin", "dangling-board"):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                outside = Path(tmp) / "outside"
+                outside.mkdir()
+                (outside / "keep").write_text("mine")
+                link = root / (".claude/skills/super-board" if alias == "dangling-board" else alias)
+                link.parent.mkdir(parents=True)
+                target = outside / "missing" if alias == "dangling-board" else outside
+                link.symlink_to(target, target_is_directory=True)
+                if alias in (".claude", ".claude/skills"):
+                    base = outside / "skills" if alias == ".claude" else outside
+                    for skill in (SKILL, "ui-research", "animation-vocabulary"):
+                        self.put_custom(base / skill)
+                before = {path.relative_to(outside): path.read_bytes()
+                          for path in outside.rglob("*") if path.is_file()}
+                result = subprocess.run(["bash", str(PACK / "install.sh"), str(root)],
+                                        env=self.env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn(" is installed", result.stdout)
+                self.assertIn(".claude/bin/" if alias == ".claude/bin" else ".claude/skills/super-board/",
+                              result.stderr)
+                self.assertEqual(link.readlink(), target)
+                self.assertEqual(before, {path.relative_to(outside): path.read_bytes()
+                                          for path in outside.rglob("*") if path.is_file()})
+
+    def test_failed_upgrade_retains_journal_and_retry_finishes_install(self):
+        version = self.root / ".claude/skills/super-board/VERSION"
+        version.parent.mkdir(parents=True)
+        version.write_text("3.2.0\n")
+        record = self.root / ".claude/super-board/upgrade.json"
+        failed_env = {**self.env, "SUPER_BOARD_EMIL_TARBALL": str(self.root / "missing.tgz")}
+        command = ["bash", str(PACK / "install.sh"), str(self.root)]
+        failure = subprocess.run(command, env=failed_env, capture_output=True, text=True)
+        self.assertEqual(failure.returncode, 1, failure.stdout + failure.stderr)
+        self.assertNotIn(" is installed", failure.stdout)
+        self.assertTrue(record.is_file(), failure.stdout + failure.stderr)
+        pending = record.read_bytes()
+        self.assertEqual(json.loads(pending)["from"], "3.2.0")
+        self.assertEqual(json.loads(pending)["to"], (PACK / "VERSION").read_text().strip())
+        failure = subprocess.run(command, env=failed_env, capture_output=True, text=True)
+        self.assertEqual(failure.returncode, 1, failure.stdout + failure.stderr)
+        self.assertEqual(record.read_bytes(), pending)
+        self.run_installer()
+        self.assertEqual(record.read_bytes(), pending)
+        self.assertTrue((self.claude / "SKILL.md").is_file())
+
+    def test_failed_upgrade_preserves_an_earlier_journal_byte_for_byte(self):
+        record = self.root / ".claude/super-board/upgrade.json"
+        record.parent.mkdir(parents=True)
+        pending = b'{ "from": "3.1.0", "to": "3.2.0", "added_skills": [], "at": "pending" }\n'
+        record.write_bytes(pending)
+        version = self.root / ".claude/skills/super-board/VERSION"
+        version.parent.mkdir(parents=True)
+        version.write_text("3.2.0\n")
+        failure = subprocess.run(["bash", str(PACK / "install.sh"), str(self.root)], capture_output=True,
+                                 env={**self.env, "SUPER_BOARD_EMIL_TARBALL": str(self.root / "missing.tgz")}, text=True)
+        self.assertEqual(failure.returncode, 1, failure.stdout + failure.stderr)
+        self.assertEqual(record.read_bytes(), pending)
+        self.run_installer()
+        self.assertEqual(json.loads(record.read_bytes())["from"], "3.1.0")
+        self.assertEqual(json.loads(record.read_bytes())["to"], (PACK / "VERSION").read_text().strip())
+
     def test_reinstall_disables_stale_animation_hooks_if_skill_is_unavailable(self):
         self.run_installer()
         self.claude.unlink()
