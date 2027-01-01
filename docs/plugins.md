@@ -33,6 +33,17 @@ cd "$FIXTURE"
 prompt=$(cat "$PACK/tests/fixtures/plugin-lane/prompt.txt")
 ```
 
+For the Antigravity workspace run, copy the package manifest and skills into
+the fixture before starting `agy`. The native install check uses a separate
+Antigravity profile.
+
+```bash
+mkdir -p .agents/plugins/super-board
+cp "$PACK/plugin.json" .agents/plugins/super-board/
+cp -R "$PACK/skills" .agents/plugins/super-board/
+printf '/.agents/\n' >> .git/info/exclude
+```
+
 | CLI | Headless command |
 |---|---|
 | Claude Code | `claude -p --no-session-persistence --strict-mcp-config --add-dir "$PACK" --tools 'Skill,Read,Glob,Grep,Bash' --allowedTools 'Bash(git diff *),Bash(git status *),Bash(git log *),Bash(git merge-base *),Bash(bash verify.sh)' --output-format stream-json --verbose -- "/super-board:super-review $prompt"` |
@@ -49,14 +60,26 @@ with a blocked or missing report does not pass.
 
 ## Verification on Linux
 
+The repeated Claude, Codex, and Antigravity checks used plugin version 3.3.0
+from `git archive 471067e524e981457c274dc0e9a2dc0b67128506`. All three Review
+fixtures finished on `review` at `1379d16` with clean working trees and no
+remotes. The installed or workspace-loaded skill trees matched the archive.
+The original Antigravity run log also reports 1.6.7.
+
 | CLI and version | Install or load result | Headless Review result |
 |---|---|---|
-| Claude Code 2.1.358 | Installed `super-board@super-board` in an isolated profile. Init listed `super-board:super-review`. | Passed. Loaded the namespaced skill and linked report format. `bash verify.sh` returned `PASS: receipt total key and amount`. |
-| Codex 0.180.0 | `codex plugin add super-board@super-board` populated its native cache in an isolated `CODEX_HOME`. | Passed. Read the installed skill and report format. `bash verify.sh` exited 0 and returned `PASS: receipt total key and amount`. An earlier `CODEX_HOME` under `/tmp` prevented creation of Codex sandbox helpers. An isolated directory outside `/tmp` fixed that. |
-| Antigravity 1.6.6 | Strict validation found 14 skills and passed. `agy plugin install` installed and enabled the package in an isolated profile. | Passed with workspace-scope plugin discovery and an existing Google login. Loaded the skill and report format from the fixture's `.agents/plugins/super-board/`. `bash verify.sh` exited 0 and returned `PASS: receipt total key and amount`. |
+| Claude Code 2.1.358 | Native marketplace install of `super-board@super-board` in an isolated profile. Init listed `super-board:super-review`. | Merge-ready. Loaded the namespaced skill and linked report format. `bash verify.sh` exited 0 and returned `PASS: receipt total key and amount`. |
+| Codex 0.180.0 | Native marketplace install of `super-board@super-board` in an isolated `CODEX_HOME` outside `/tmp`, where Codex can create its sandbox helpers. | Merge-ready. Read the skill and report format from the native cache. `bash verify.sh` exited 0 and returned `PASS: receipt total key and amount`. |
+| Antigravity 1.6.7 | `agy plugin validate "$PACK" --strict` passed with 14 skills. `agy plugin install "$PACK"` installed and enabled the package in an isolated profile. | Merge-ready. A separate fixture used the workspace copy at `.agents/plugins/super-board/` and an existing Google login. Loaded the skill and report format from that copy. `bash verify.sh` exited 0 and returned `PASS: receipt total key and amount`. |
 | Gemini CLI 0.74.1 | Local extension install and `gemini extensions list` confirmed it enabled with 14 skills. | **Belum diuji.** Headless exited 41. The isolated profile had no configured auth method or API credential. |
 | Cursor CLI 2026.12.29-c9d2c23 | Manifest passed validation against the official [Cursor schema](https://github.com/cursor/plugins/blob/main/schemas/plugin.schema.json). **Belum diuji** in the CLI. | **Belum diuji.** `agent --plugin-dir … -p` exited 1 with `Authentication required` before the session loaded. |
 | Grok Build 2.0.31 | `grok plugin install "$PACK" --trust` installed one plugin and `grok plugin list` listed `super-board`. | **Belum diuji.** Headless exited 1 with `Not signed in`. |
+
+`python3 tests/test_plugin_packages.py` passed four tests. The regression check
+reproduced all three broken QA references before the fix and rejected a
+`./skills` marketplace target for both Claude and Codex.
+`bash tests/run-safety.sh` returned `PASS: 69 safety suites`, including the
+package tests.
 
 ## Upstream draft review
 
