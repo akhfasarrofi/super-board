@@ -106,7 +106,10 @@ def override(body):
                 if not (token.startswith('`') and token.endswith('`') and token.count('`') == 2):
                     raise ValueError('unbalanced skill backtick wrapper')
                 token = token[1:-1]
-            names.append(worker_name(token))
+            name = worker_name(token)
+            if name.rpartition(':')[2] in {'full-stop', 'retro'}:
+                raise ValueError('closeout skill is selected by board config: ' + name)
+            names.append(name)
         if found is not None and names != found:
             raise ValueError('conflicting Skills: lines')
         found = names

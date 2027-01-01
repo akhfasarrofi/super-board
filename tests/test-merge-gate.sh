@@ -253,6 +253,17 @@ meta() {  # $1 labels csv, $2 files csv, $3 body, $4 size
       additions: $n, deletions: 0, body: $b} | .changedFiles = (.files | length)'
 }
 
+# The boolean switches between full-stop and the existing merge command.
+head_setup
+cfgset '.human_approves_merge = true | .merge_policy.default = "auto"'
+RC=0; STUB_OID="$SHA" gate --expect-head "$SHA" >/dev/null 2>&1 || RC=$?
+[ "$RC" -eq 7 ] || fail "full-stop must refuse a merge even under auto policy, got $RC"
+grep -q '^pr merge' "$GH_LOG" && fail "full-stop must not call pr merge"
+cfgset '.human_approves_merge = false'
+STUB_OID="$SHA" gate --expect-head "$SHA" >/dev/null 2>&1 || fail "false must retain the merge path"
+[ "$(grep -c '^pr merge' "$GH_LOG")" -eq 1 ] || fail "false must call pr merge once"
+teardown
+
 # Required policy evidence: an unavailable diff must halt before migrations or merge.
 head_setup
 cfgset ".migrations = {allowed_envs: [\"staging\"], target_env: \"staging\", commands: {staging: \"touch $TMP/ran\"}}"

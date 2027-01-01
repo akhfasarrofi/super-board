@@ -75,7 +75,7 @@
 #   5  the base could not be merged in (real conflict) — needs a rebase pass
 #   6  the PR head is not the commit that was reviewed — review evidence is void,
 #      the card goes back to Review (not Blocked, not a rebase pass)
-#   7  merge policy says a human merges this one (money / auth / destructive
+#   7  full-stop mode or merge policy requires human merge (money / auth / destructive
 #      schema, a diff over auto_max_lines — default 400, "big PR — please
 #      review" — or merge_policy.default "human"). Stdout lists each
 #      `human-gate: <category> — <evidence>`. Nothing ran, nothing merged; the
@@ -218,6 +218,12 @@ if [ "$(echo "$STATE" | jq -r .state)" = MERGED ]; then
   exit 0
 fi
 [ "$(echo "$STATE" | jq -r .state)" = OPEN ] || { say "PR is closed; refusing merge"; exit 3; }
+# The full-stop lane must never merge, even after a prior approval.
+if jq -e '.human_approves_merge == true' <<<"$CONFIG_JSON" >/dev/null; then
+  say "human_approves_merge: true — use the full-stop handoff"
+  exit 7
+fi
+
 if [ -n "$EXPECT_HEAD" ]; then
   case "$HEAD_SHA" in
     "$EXPECT_HEAD"*) : ;;

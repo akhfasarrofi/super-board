@@ -8,7 +8,7 @@
 
 <p>Stop babysitting coding agents: cards you drop in Ready come back as tested, reviewed PRs.</p>
 
-<p>9 skills (5 you type, 4 the board runs) · 9 commands · 6 guard hooks</p>
+<p>14 skills (5 you type, 9 the board runs) · 10 commands · 6 guard hooks</p>
 
 <p>
 <img alt="Version" src="https://img.shields.io/badge/version-3.3.0-1f883d?style=flat-square">
@@ -103,7 +103,7 @@ Add cards to `Ready`. The board drains on its own.
 
 ## Skills
 
-**9 skills (5 you type, 4 the board runs).** Uses [Addy Osmani skills](https://github.com/addyosmani/agent-skills), ponytail, impeccable, humanizer, [Anthropic's security review](https://github.com/anthropics/claude-code-security-review) and [Cloudflare's security-audit](https://github.com/cloudflare/security-audit-skill).
+**14 skills (5 you type, 9 the board runs).** Uses [Addy Osmani skills](https://github.com/addyosmani/agent-skills), ponytail, impeccable, humanizer, [Anthropic's security review](https://github.com/anthropics/claude-code-security-review) and [Cloudflare's security-audit](https://github.com/cloudflare/security-audit-skill).
 
 <!-- skills:start -->
 **You type — 5 skills**
@@ -116,17 +116,22 @@ Add cards to `Ready`. The board drains on its own.
 | [`/visual`](skills/visual/README.md) | One HTML page: branch recap, plan, or codebase map with diagrams. |
 | [`/git-sync`](skills/git-sync/README.md) | Commit per logical change, merge-pull, push without force, report. |
 
-**The board runs — 4 skills**
+**The board runs — 9 skills**
 
 | Skill | What it does |
 |---|---|
 | [`/super-build`](skills/super-build/README.md) | Builder lane: worktree, smallest safe change, tests, draft PR. |
 | [`/super-qa`](skills/super-qa/README.md) | Tester lane: evidence, test-gap check, screenshots, or bounce to Build. |
-| [`/super-review`](skills/super-review/README.md) | Reviewer lane: own hypotheses, remembers prior findings, merge gate. |
+| [`/super-review`](skills/super-review/README.md) | Reviewer lane: finds regressions, remembers prior findings, and closes out the ticket. |
 | [`/pr-security-review`](skills/pr-security-review/README.md) | Security pass on every PR diff; super-qa runs it, findings fail QA. |
+| [`/full-stop`](skills/full-stop/SKILL.md) | Prepares a reviewed pull request for human merge. |
+| [`/babysit-pr`](skills/babysit-pr/SKILL.md) | Watches checks and review until the pull request is ready. |
+| [`/file-pr`](skills/file-pr/SKILL.md) | Files a pull request with a clear summary and verification. |
+| [`/leaving-pr-comments`](skills/leaving-pr-comments/SKILL.md) | Writes and resolves pull request comments. |
+| [`/retro`](skills/retro/SKILL.md) | Reports suggestions after ticket closeout. |
 <!-- skills:end -->
 
-Each name links to that skill's README. Adding a skill? Write its `SKILL.md` and `README.md`, add a line to `skills/families.json`, and this table updates itself.
+Each name links to the skill documentation. Adding a skill? Write its `SKILL.md` and `README.md`, add a line to `skills/families.json`, and this table updates itself.
 
 ## Commands
 
@@ -136,6 +141,7 @@ Each name links to that skill's README. Adding a skill? Write its `SKILL.md` and
 /super-board status           # read-only snapshot
 /super-board run <slug>       # drain the board
 /super-board stop             # stop workers
+/super-board retro <issue>    # write a suggestions-only report
 /super-collect [source]       # find problems → findings doc → agent-skills:spec-driven-development
 /ui-refine-loop <route>       # polish one page
 /visual [recap|plan|path]     # one HTML page

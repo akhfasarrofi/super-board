@@ -32,7 +32,7 @@ unset CODEX_THREAD_ID CODEX_SESSION_ID SUPER_BOARD_HOST
 
 SKILLS="super-board super-build super-qa super-review"
 EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
-ALL_SKILLS="$SKILLS super-collect ui-refine-loop visual git-sync pr-security-review $EMIL_SKILLS"
+ALL_SKILLS="$SKILLS super-collect ui-refine-loop visual git-sync pr-security-review full-stop babysit-pr file-pr leaving-pr-comments retro $EMIL_SKILLS"
 
 # 1 — a fresh project: plain directories, nothing to preserve. Every primary and
 #     secondary skill lands, and both workflows.
@@ -41,6 +41,11 @@ T=$(mktemp -d)
 for s in $ALL_SKILLS; do
   [ -f "$T/.claude/skills/$s/SKILL.md" ] || fail "plain layout: $s/SKILL.md missing"
 done
+for s in full-stop babysit-pr file-pr leaving-pr-comments retro; do
+  grep -q 'MIT License' "$T/.claude/skills/$s/LICENSE" || fail "$s license missing"
+  test -s "$T/.claude/skills/$s/NOTICE" || fail "$s source notice missing"
+done
+test -x "$T/.claude/skills/babysit-pr/scripts/pr-wait" || fail "watcher is not executable"
 for w in super-board-wave.js ui-refine-loop.js; do
   [ -f "$T/.claude/workflows/$w" ] || fail "workflow $w was not installed"
 done
@@ -299,7 +304,7 @@ echo "1.8.2" > "$T/.claude/skills/super-board/VERSION"
 OUT=$("$INSTALL" --no-hooks "$T" 2>&1)
 jq -e --arg v "$(cat ../VERSION)" '.from == "1.8.2" and .to == $v and (.added_skills | index("super-collect")) and (.added_skills | index("super-build") | not)' \
   "$T/.claude/super-board/upgrade.json" >/dev/null || fail "upgrade.json wrong: $(cat "$T/.claude/super-board/upgrade.json" 2>&1)"
-echo "$OUT" | grep -q "⬆️  upgrade from 1.8.2" || fail "the upgrade should be one grouped line, got: $OUT"
+[[ "$OUT" == *"⬆️  upgrade from 1.8.2"* ]] || fail "the upgrade should be one grouped line, got: $OUT"
 "$INSTALL" --no-hooks "$T" >/dev/null 2>&1
 jq -e '.from == "1.8.2"' "$T/.claude/super-board/upgrade.json" >/dev/null || fail "a second install must keep the original from-version"
 rm -rf "$T"

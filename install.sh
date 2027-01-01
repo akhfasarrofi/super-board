@@ -59,7 +59,7 @@ TARGET="${TARGET:-$PWD}"
 # can call (visual, git-sync, ui-refine-loop, pr-security-review). Worktree cleanup (cleanup-wt) is a
 # hook, not a skill: it ships with the guard hooks below.
 PRIMARY_SKILLS="super-board super-build super-qa super-review super-collect"
-SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review"
+SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review full-stop babysit-pr file-pr leaving-pr-comments retro"
 EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
 ALL_SKILLS="$PRIMARY_SKILLS $SECONDARY_SKILLS"
 

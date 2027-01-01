@@ -327,7 +327,7 @@ See `.claude/skills/super-board/references/run.md` → Reviewer. Summary of the 
    yours, `ponytail:ponytail-review`'s and the truth-check sub-agents': Over-engineering is
    Should fix, never Blocker, and never on its own a reason to bounce or block. Then:
    - **Deepening opportunity** → `scripts/super-review-file-refactor.sh`, then keep going. It is not a finding for merge purposes and never bounces a card.
-   - **No findings (Over-engineering aside) + threads clean + truth ≥ threshold + tests green** → run the **merge protocol** (below). Never move a card to Done any other way.
+   - **No findings (Over-engineering aside) + threads clean + truth ≥ threshold + tests green** → run **Ticket closeout** below. Move to Done only after confirmed merge.
    - **Over-engineering only** (from `ponytail:ponytail-review`, see super-review step 3) → list it in the report, open no thread, and carry on to the merge decision; it never bounces a card alone. When the card bounces for another finding anyway, open a `[builder]` thread for each Over-engineering finding too, so the rebuild trims it.
    - **Code-side new finding** → new `[builder]`-prefixed thread, move card Review → Ready (`loop:rebuild-N`).
    - **Test-side new finding** → new `[qa]`-prefixed thread, move card Review → QA (`loop:rebuild-N`).
@@ -335,7 +335,13 @@ See `.claude/skills/super-board/references/run.md` → Reviewer. Summary of the 
 8. Write the Reviewer report (marker `<!-- super-review:report -->`, ids on every finding) — edit the existing report comment in place, post a new one only on the first review. It is the next re-review's `prior_report`.
 9. Clean up worktree.
 
-### Merge protocol — Done means merged
+### Ticket closeout — Done means merged
+
+Follow the board's [Ticket closeout](../super-board/references/closeout.md)
+after a passing lane review. Use full-stop only with `human_approves_merge: true`.
+For the other settings, use the merge protocol below and run the retro after a
+confirmed merge per Ticket closeout.
+
 
 Builder opens PRs as **drafts**, and GitHub never auto-merges a draft. Skipping the
 `gh pr ready` step is why a six-hour run landed zero commits on `main` while producing
