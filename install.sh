@@ -59,7 +59,7 @@ TARGET="${TARGET:-$PWD}"
 # can call (visual, git-sync, ui-refine-loop, pr-security-review). Worktree cleanup (cleanup-wt) is a
 # hook, not a skill: it ships with the guard hooks below.
 PRIMARY_SKILLS="super-board super-build super-qa super-review super-collect"
-SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review"
+SECONDARY_SKILLS="visual git-sync ui-refine-loop pr-security-review full-stop babysit-pr file-pr leaving-pr-comments retro"
 EMIL_SKILLS="emil-design-eng ui-research animation-vocabulary"
 ALL_SKILLS="$PRIMARY_SKILLS $SECONDARY_SKILLS"
 
@@ -109,6 +109,18 @@ if ! shared_paths_inside; then
   fi
   echo "   ! .agents/ resolves outside the project — using .claude/super-board/pack/" >&2
 fi
+
+# Closeout state also exists on projects that skipped onboard or used an
+# earlier installer. Keep it out of the clean-checkout check on the next run.
+for state in pr-wait retro-locks; do
+  state_dir="$TARGET/.claude/super-board/$state"
+  if project_path "$state_dir" "$state_dir/.gitignore"; then
+    mkdir -p "$state_dir"
+    if [ ! -e "$state_dir/.gitignore" ]; then
+      (set -C; printf '*\n' > "$state_dir/.gitignore") || [ -f "$state_dir/.gitignore" ]
+    fi
+  fi
+done
 
 # Read the previous version before the copy overwrites VERSION. An install made
 # before .agents/ existed keeps its VERSION under .claude/skills/super-board.
@@ -317,7 +329,7 @@ for skill in $ALL_SKILLS; do
   install_skill "$skill" "$SHARED/skills/$skill" "$source" || true
 done
 
-SCRIPTS="super-board-project-verifier.py super-board-skills-ready.py super-board-calibration.py super-board-verification-ready.py super-board-github-read.py super-board-collect-state.py super-board-run.sh super-board-gh-guard.sh super-board-card.sh super-board-status.py super-board-wave-plan.sh super-board-lane.sh super-board-codex-lane.sh super-board-codex-wave.sh super-board-deps.sh super-board-preflight.sh super-board-merge-gate.sh super-board-merge-policy.py super-board-approval.py super-board-env-check.sh super-board-agents-md.py super-board-settings.py super-board-setup.py super-board-usage.sh super-board-throttle.sh super-board-host.sh super-board-pr-body.sh super-review-file-refactor.sh super-qa-file-bug.sh super-board-stop.sh"
+SCRIPTS="super-board-project-verifier.py super-board-skills-ready.py super-board-calibration.py super-board-verification-ready.py super-board-github-read.py super-board-retro.py super-board-collect-state.py super-board-run.sh super-board-gh-guard.sh super-board-card.sh super-board-status.py super-board-wave-plan.sh super-board-lane.sh super-board-codex-lane.sh super-board-codex-wave.sh super-board-deps.sh super-board-preflight.sh super-board-merge-gate.sh super-board-merge-policy.py super-board-approval.py super-board-env-check.sh super-board-agents-md.py super-board-settings.py super-board-setup.py super-board-usage.sh super-board-throttle.sh super-board-host.sh super-board-pr-body.sh super-review-file-refactor.sh super-qa-file-bug.sh super-board-stop.sh"
 for script in $SCRIPTS; do
   if [ -f "$REPO_ROOT/scripts/$script" ]; then
     if copy_file "$REPO_ROOT/scripts/$script" "$SHARED/bin/$script"; then chmod +x "$SHARED/bin/$script"; fi

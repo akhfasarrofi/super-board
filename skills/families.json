@@ -10,12 +10,17 @@
     }
   },
   "board_runs": {
-    "title": "The board runs — 4 skills",
+    "title": "The board runs — 9 skills",
     "skills": {
       "super-build": "Builder lane: worktree, smallest safe change, tests, draft PR.",
       "super-qa": "Tester lane: evidence, test-gap check, screenshots, or bounce to Build.",
-      "super-review": "Reviewer lane: own hypotheses, remembers prior findings, merge gate.",
-      "pr-security-review": "Security pass on every PR diff; super-qa runs it, findings fail QA."
+      "super-review": "Reviewer lane: finds regressions, remembers prior findings, and closes out the ticket.",
+      "pr-security-review": "Security pass on every PR diff; super-qa runs it, findings fail QA.",
+      "full-stop": "Prepares a reviewed pull request for human merge.",
+      "babysit-pr": "Watches checks and review until the pull request is ready.",
+      "file-pr": "Files a pull request with a clear summary and verification.",
+      "leaving-pr-comments": "Writes and resolves pull request comments.",
+      "retro": "Reports suggestions after ticket closeout."
     }
   }
 }

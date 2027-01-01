@@ -42,6 +42,12 @@ The rules that follow from it:
   | find a PR by branch | `gh api 'repos/{owner}/{repo}/pulls?head=<owner>:<branch>&state=all'` |
   | close an issue | `gh api -X PATCH repos/{owner}/{repo}/issues/<N> -f state=closed -f state_reason=completed` |
 
+  For paginated reads, pass `--paginate --slurp` to the guarded reader and
+  filter the validated output with a separate `jq` command. GitHub CLI
+  rejects `--slurp` with `--jq` or `--template`. For one repo label, use
+  `gh api repos/{owner}/{repo}/labels/loop%3Ain-qa` directly. A label's absence
+  does not block the lane.
+
   Review threads (`isResolved`) and draft → ready have no REST form; they stay
   GraphQL at 1–2 points each.
 - **One read per decision.** Read a thing when a step needs it; a `sleep` loop
