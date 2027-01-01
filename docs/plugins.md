@@ -63,6 +63,6 @@ with a blocked or missing report does not pass.
 | Draft | Decision |
 |---|---|
 | [#81](https://github.com/EricTechPro/super-board/pull/81) | Defer host detection and board-config updates until Antigravity is a board wave backend. Native plugin discovery works at workspace scope. |
-| [#82](https://github.com/EricTechPro/super-board/pull/82) | Reuse the idea of scoped headless permissions. Leave the global permissions writer and the hook adapter with the proposed wave backend. The fixture grants read-only review commands for its session. |
+| [#82](https://github.com/EricTechPro/super-board/pull/82) | Reuse the idea of scoped headless permissions. Defer the hook adapter with the wave backend. The draft writer offers a global wildcard for commands and file access. The fixture uses session-level grants for Git and its verifier. |
 | [#83](https://github.com/EricTechPro/super-board/pull/83) | Reuse `agy -p` and its structured output as the native invocation. The draft's dedicated lane launcher predates the fork's shared lane runner. A future wave backend belongs in that runner. |
 | [#84](https://github.com/EricTechPro/super-board/pull/84) | Defer the `--agy` wave routing, quota snapshots, and fallback policy. They apply to autonomous wave dispatch. |
