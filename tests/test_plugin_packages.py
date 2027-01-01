@@ -15,6 +15,39 @@ MANIFESTS = (
 
 
 class PluginPackagesTest(unittest.TestCase):
+    def test_marketplaces_point_to_the_pack_root(self):
+        for marketplace, manifest in (
+            (".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"),
+            (".agents/plugins/marketplace.json", "plugin.json"),
+        ):
+            with self.subTest(marketplace=marketplace):
+                catalog = json.loads((ROOT / marketplace).read_text())
+                self.assertEqual(catalog["name"], "super-board")
+                entries = [plugin for plugin in catalog["plugins"] if plugin["name"] == "super-board"]
+                self.assertEqual(len(entries), 1)
+                entry = entries[0]
+                source = entry["source"]
+                if marketplace.startswith(".agents/"):
+                    self.assertEqual(source["source"], "local")
+                    source = source["path"]
+                self.assertTrue(source.startswith("./"))
+                target = (ROOT / source).resolve(strict=True)
+                self.assertEqual(target, ROOT)
+                self.assertEqual(json.loads((target / manifest).read_text())["name"], entry["name"])
+
+    def test_qa_crawler_section_references(self):
+        crawler = ROOT / "skills/super-qa/route-crawler.md"
+        crawler_text = crawler.read_text()
+        self.assertIn("## Critical paths (HUMAN GATE)", crawler_text)
+        self.assertIn("### Project resolution", crawler_text)
+        for path, reference in (
+            (crawler, "[critical paths](#critical-paths-human-gate)"),
+            (crawler.parent / "references/iteration-preamble.md", "[Project resolution](../route-crawler.md#project-resolution)"),
+            (ROOT / "scripts/super-qa-file-bug.sh", "skills/super-qa/route-crawler.md#project-resolution"),
+        ):
+            with self.subTest(source=path.relative_to(ROOT)):
+                self.assertTrue(reference in path.read_text(), reference)
+
     def test_manifests_share_release_and_skills(self):
         version = (ROOT / "VERSION").read_text().strip()
         for filename in MANIFESTS:

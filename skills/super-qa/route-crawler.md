@@ -304,7 +304,7 @@ On status 0:
 On status 2 / 3 / 4 / 5:
 - Report the worker's last output (its final 50 lines).
 - Halt the loop (unless `--continue-on-error` was passed).
-- Exit 4 (HUMAN GATE) is mandatory halt regardless — see [critical paths](SKILL.md#critical-paths-human-gate).
+- Exit 4 (HUMAN GATE) is mandatory halt regardless — see [critical paths](#critical-paths-human-gate).
 - Exit 5 (WIP) is **not** halt; the next iter's regression phase finds the
   red spec and finishes the fix. Continue.
 
