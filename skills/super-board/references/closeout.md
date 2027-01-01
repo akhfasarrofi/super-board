@@ -76,12 +76,19 @@ Do not run full-stop for the merge path, including policy-based human gates.
   `--require retro` before activation. Use the issue AC and lane reports,
   Reviewer evidence, CI outcomes, and available logs for this ticket only.
   Redact private data and secrets before posting.
-- Post one PR comment with `<!-- super-board:retro head=<head-sha> -->`,
-  then `[reviewer] [report] 📝 retro` and the skill's suggestions. Cite evidence
-  for each suggestion, or record that no changes are suggested. Reuse an
-  existing report for the same head on automatic retries. Manual runs can
-  refresh it in place. Use the standard GitHub quota check before writing.
-  The report is the only output. Do not apply suggestions, write a commit,
-  open tickets, or change approval, PR readiness or card state. If an automatic
-  report cannot be written, report the reason in the lane result. A required
-  GitHub evidence halt still takes precedence.
+- Write only suggestions and evidence to a temporary file. Leave the comment
+  marker and header to the helper. If there are no supported suggestions, say
+  so. Use the standard quota check before invoking:
+  ```sh
+  python3 .claude/bin/super-board-retro.py --config <config> --pr <PR-number> \
+    --expect-head <full-reviewed-SHA> --body-file <suggestions.md>
+  ```
+  Use the PR number from the verified PR, even when it differs from the issue
+  number. Pass `--manual` only for an explicit manual command. The helper owns
+  the PR comment lookup, deduplication, marker, and write. Do not post or
+  refresh the report using any other command. A retry on the same head returns
+  `unchanged`; an explicit manual run can refresh the owned report in place.
+  Handle exit 6 as stale review evidence and 79 as a required-evidence halt.
+  For other failures, report the reason in the lane result. The report is
+  the only output. Do not apply suggestions, open tickets, or change approval,
+  PR readiness or card state as part of retro.
