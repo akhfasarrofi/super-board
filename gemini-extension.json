@@ -1,0 +1,5 @@
+{
+  "name": "super-board",
+  "version": "3.3.0",
+  "description": "GitHub Project board orchestration and reusable Build, QA, and Review lanes."
+}

@@ -1,0 +1,10 @@
+{
+  "name": "super-board",
+  "displayName": "Super Board",
+  "version": "3.3.0",
+  "description": "GitHub Project board orchestration and reusable Build, QA, and Review lanes.",
+  "author": { "name": "Eric Tech" },
+  "repository": "https://github.com/EricTechPro/super-board",
+  "license": "MIT",
+  "skills": "./skills/"
+}

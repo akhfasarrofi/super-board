@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "super-board",
+  "version": "3.3.0",
+  "description": "GitHub Project board orchestration and reusable Build, QA, and Review lanes.",
+  "author": { "name": "Eric Tech" },
+  "homepage": "https://github.com/EricTechPro/super-board",
+  "repository": "https://github.com/EricTechPro/super-board",
+  "license": "MIT"
+}
