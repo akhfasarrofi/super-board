@@ -129,7 +129,8 @@ if [ -n "$DEPS_FILE" ]; then
   DEPS=$(cat "$DEPS_FILE")
 elif [ "$FORGE" = gitlab ]; then
   ISSUES=$(gitlab issue-dependencies)
-  DEPS=$("$HERE/super-board-deps.sh" --from /dev/stdin <<<"$ISSUES")
+  DEPS=$("$HERE/super-board-deps.sh" --from /dev/stdin --gitlab-config /dev/fd/3 \
+    <<<"$ISSUES" 3<<<"$CONFIG_JSON")
 else
   REPO=$(echo "$CONFIG_JSON" | jq -r '.repo.remote // ""' \
            | sed -E 's#^https?://github\.com/##; s#\.git$##')

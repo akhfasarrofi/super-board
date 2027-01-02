@@ -6,12 +6,16 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
 import sys
 from urllib.parse import quote, urlencode, urlsplit
 
 
 COLUMNS = ("Backlog", "Ready", "Building", "QA", "Review", "Blocked")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+DRAFT_PREFIX = re.compile(r"^(?:(?:\[(?:draft|wip)\]|\((?:draft|wip)\)|(?:draft|wip):)\s*)+",
+                          re.I)
+PENDING_MERGE_STATUS = {"unchecked", "checking", "preparing", "approvals_syncing"}
 
 
 def project_ref(remote):
@@ -36,10 +40,12 @@ class GitLab:
         self.project = "projects/" + quote(self.path, safe="")
         self.config = config
 
-    def api(self, endpoint, *, pages=False, method="GET", data=None):
+    def api(self, endpoint, *, pages=False, method="GET", data=None, missing_member=False):
         cmd = ["glab", "api", "--hostname", self.host, "--method", method]
         if pages:
             cmd.append("--paginate")
+        if missing_member:
+            cmd.append("--include")
         if data is not None:
             cmd += ["--header", "Content-Type: application/json", "--input", "-"]
         result = subprocess.run(
@@ -47,10 +53,23 @@ class GitLab:
             capture_output=True, text=True, encoding="utf-8", timeout=120,
             cwd=self.config["repo"].get("path", "."),
         )
+        payload = result.stdout
+        if missing_member:
+            headers, separator, payload = payload.partition("\n\n")
+            status = re.match(r"HTTP/\S+ ([0-9]{3})(?: |\n|$)", headers)
+            if not separator or status is None:
+                raise ValueError(f"missing HTTP status from {endpoint}")
+            if status[1] == "404" and result.returncode:
+                return None
+            if status[1] != "200":
+                raise ValueError(f"membership lookup failed (HTTP {status[1]})")
         if result.returncode:
             raise ValueError(f"glab {method} {endpoint}: {result.stderr.strip()[:500]}")
         if not pages:
-            return json.loads(result.stdout)
+            value = json.loads(payload)
+            if missing_member and not isinstance(value, dict):
+                raise ValueError("invalid project member response")
+            return value
         # glab prints each REST page as a JSON array.
         rest = result.stdout.strip()
         if not rest:
@@ -72,6 +91,9 @@ class GitLab:
         if query:
             endpoint += "?" + urlencode(query)
         return self.api(endpoint, pages=pages)
+
+    def member(self, user_id):
+        return self.api(f"{self.project}/members/all/{user_id}", missing_member=True)
 
     def write(self, method, resource, **data):
         return self.api(f"{self.project}/{resource}", method=method, data=data)
@@ -160,6 +182,9 @@ class GitLab:
                 raise ValueError("source branch already has a different open MR")
             return existing[0]
         description = f"{body.rstrip()}\n\nCloses #{issue}".lstrip()
+        title = DRAFT_PREFIX.sub("", title.strip())
+        if not title:
+            raise ValueError("MR title is empty")
         return self.write("POST", "merge_requests", source_branch=source, target_branch=target,
                           title=f"Draft: {title}", description=description)
 
@@ -169,11 +194,12 @@ class GitLab:
         if mr["state"] != "opened" or mr["source_project_id"] != mr["target_project_id"]:
             raise ValueError("MR must be open and from the same project")
         if mr["draft"]:
-            title = re.sub(r"^(?:\[draft\]|\(draft\)|draft:|\[wip\]|\(wip\)|wip:)\s*",
-                           "", mr["title"], count=1, flags=re.I)
+            title = DRAFT_PREFIX.sub("", mr["title"])
             if not title or title == mr["title"]:
                 raise ValueError("could not clear the draft title")
             mr = self.write("PUT", resource, title=title)
+        if mr["draft"] is not False:
+            raise ValueError("GitLab still reports a draft MR")
         return mr
 
     def state(self, number):
@@ -182,6 +208,17 @@ class GitLab:
         if not isinstance(sha, str) or not SHA.fullmatch(sha):
             raise ValueError("MR head is unavailable")
         return mr
+
+    def wait_for_readiness(self, number, mr, head):
+        for _ in range(4):
+            result = self.readiness(mr, head)
+            if result is not None:
+                return result
+            time.sleep(1)
+            mr = self.state(number)
+        return self.readiness(mr, head) or (
+            7, f"MR mergeability is still pending ({mr['detailed_merge_status']}); retry the gate"
+        )
 
     def readiness(self, mr, head):
         if mr["sha"] != head:
@@ -197,12 +234,16 @@ class GitLab:
         pipeline = mr.get("head_pipeline") or {}
         if pipeline.get("sha") != head or pipeline.get("status") != "success":
             return 7, "MR needs a successful pipeline for the current head"
+        if mr["detailed_merge_status"] in PENDING_MERGE_STATUS:
+            return None
         if mr["detailed_merge_status"] != "mergeable":
             return 7, f"MR is not mergeable ({mr['detailed_merge_status']})"
         return 0, ""
 
-    def metadata(self, number, head):
-        mr = self.state(number)
+    def metadata(self, number, head, mr=None):
+        mr = self.state(number) if mr is None else mr
+        if mr["sha"] != head:
+            raise ValueError("MR head changed before reading diff")
         rows = self.read(f"merge_requests/{number}/diffs", pages=True)
         if (mr.get("diff_refs", {}).get("head_sha") != head or not rows
                 or not str(mr.get("changes_count", "")).isdigit()
@@ -315,7 +356,7 @@ def main():
                 print(json.dumps({"state": {"opened": "OPEN", "merged": "MERGED", "closed": "CLOSED"}[mr["state"]],
                                   "headRefOid": mr["sha"]}))
             else:
-                code, why = lab.readiness(mr, args.head)
+                code, why = lab.wait_for_readiness(args.number, mr, args.head)
                 if code:
                     print(why, file=sys.stderr)
                     return code

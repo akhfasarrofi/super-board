@@ -219,39 +219,81 @@ class GitHub:
         return validate(comments, expected, self.permission)
 
 
-def gitlab_approval(config, number, head, plan):
-    spec = importlib.util.spec_from_file_location("gitlab", Path(__file__).with_name("super-board-gitlab.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    lab = module.GitLab(json.loads(Path(config).read_text(encoding="utf-8")))
-    if lab.state(number)["sha"] != head:
-        return {"approved": False, "headChanged": True, "why": "MR head changed after review"}
+class GitLabApproval:
+    def __init__(self, config):
+        self.config = json.loads(Path(config).read_text(encoding="utf-8"))
+        if self.config.get("forge") != "gitlab":
+            raise ValueError("GitLab approval requires forge: gitlab")
+        self.lab = self.load("gitlab").GitLab(self.config)
+        self.repo = f"{self.lab.host}/{self.lab.path}".lower()
+        self.permissions = {}
 
-    permissions = {}
+    @staticmethod
+    def load(name):
+        path = Path(__file__).with_name(f"super-board-{name}.py")
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
 
-    def permission(user_id):
-        if user_id not in permissions:
-            member = lab.read(f"members/all/{user_id}")
-            permissions[user_id] = "write" if member["access_level"] >= 30 else None
-        return permissions[user_id]
+    def permission(self, user_id):
+        if user_id not in self.permissions:
+            member = self.lab.member(user_id)
+            if member is None:
+                self.permissions[user_id] = None
+            else:
+                level = member["access_level"]
+                if type(level) is not int:
+                    raise ValueError("invalid project member access level")
+                self.permissions[user_id] = "write" if level >= 30 else None
+        return self.permissions[user_id]
 
-    # The GitLab Notes API does not identify project bots reliably. Check each
-    # relevant author through the Users API and only accept an explicit human.
-    comments = []
-    for note in lab.read(f"merge_requests/{number}/notes", pages=True):
-        if note["system"] or not (BLOCK.search(note["body"]) or DONE.fullmatch(note["body"])):
-            continue
-        user_id = note["author"]["id"]
-        if type(user_id) is not int or user_id < 1:
-            raise ValueError("invalid note author ID")
-        author = lab.api(f"users/{user_id}")
-        if author["id"] != user_id or type(author["bot"]) is not bool:
-            raise ValueError("unverified note author")
-        comments.append(dict(note, source=number, user={
-            "login": user_id, "type": "Bot" if author["bot"] else "User",
-        }))
-    expected = request_for(f"{lab.host}/{lab.path}", number, head, scope_for(plan))
-    return validate(comments, expected, permission, nested_repo=True)
+    def comments(self, notes, number):
+        comments = []
+        for note in notes:
+            if note["system"] or not (BLOCK.search(note["body"]) or DONE.fullmatch(note["body"])):
+                continue
+            user_id = note["author"]["id"]
+            if type(user_id) is not int or user_id < 1:
+                raise ValueError("invalid note author ID")
+            if self.permission(user_id) is None:
+                continue
+            author = self.lab.api(f"users/{user_id}")
+            if author["id"] != user_id or type(author["bot"]) is not bool:
+                raise ValueError("unverified note author")
+            comments.append(dict(note, source=number, user={
+                "login": user_id, "type": "Bot" if author["bot"] else "User",
+            }))
+        return comments
+
+    def check(self, number, head, plan=None, issue=None):
+        mr = self.lab.state(number)
+        if (mr["state"] != "opened" or mr["source_project_id"] != mr["target_project_id"]
+                or mr["target_branch"] != self.config.get("base_branch", "main")):
+            return {"approved": False, "why": "MR must be open and target the configured base in this project"}
+        if issue is not None and f"Closes #{issue}" not in (mr["description"] or "").splitlines():
+            return {"approved": False, "why": "MR does not close this issue"}
+        if mr["sha"] != head:
+            return {"approved": False, "headChanged": True, "why": "MR head changed after review"}
+        if plan is None:
+            meta, diff = self.lab.metadata(number, head, mr=mr)
+            plan = self.load("merge-policy").classify(self.config, meta, diff)
+        expected = request_for(self.repo, number, head, scope_for(plan))
+        notes = self.lab.read(f"merge_requests/{number}/notes", pages=True)
+        return validate(self.comments(notes, number), expected, self.permission, nested_repo=True)
+
+    def check_issue(self, number):
+        blocks = trusted_blocks(self.comments(self.lab.notes(number), number), self.permission)
+        if blocks:
+            latest_time = max(timestamp(c["created_at"]) for c in blocks)
+            latest = [c for c in blocks if timestamp(c["created_at"]) == latest_time]
+            if len(latest) == 1 and timestamp(latest[0]["updated_at"]) == latest_time:
+                request = parse_request(latest[0], nested_repo=True)
+                if request and request["repo"] == self.repo:
+                    result = self.check(request["pr"], request["head"], issue=number)
+                    if not result["approved"] or request == result["request"]:
+                        return result
+        return {"approved": False, "why": "no current trusted issue request matching the MR approval"}
 
 
 def main():
@@ -271,24 +313,28 @@ def main():
         return
     if args.deps:
         graph = json.load(sys.stdin)
+        gitlab = GitLabApproval(args.gitlab_config) if args.gitlab_config else None
         github = GitHub(args.repo) if args.repo else None
         for entry in graph.values():
             entry["needsYouDone"] = False
             entry["approvalRefresh"] = False
-            if not entry.get("needsYou") or github is None:
+            if not entry.get("needsYou") or (github is None and gitlab is None):
                 continue
             try:
-                comments = github.comments(entry["number"])
-                blocks = trusted_blocks(comments, github.permission)
-                latest = max(blocks, key=lambda c: timestamp(c.get("created_at"))) if blocks else {}
-                request = parse_request(latest)
-                if request is None or request["repo"] != github.repo:
-                    continue
-                result = github.check(request["pr"], head=request["head"], issue=entry["number"])
+                if gitlab:
+                    result = gitlab.check_issue(entry["number"])
+                else:
+                    comments = github.comments(entry["number"])
+                    blocks = trusted_blocks(comments, github.permission)
+                    latest = max(blocks, key=lambda c: timestamp(c.get("created_at"))) if blocks else {}
+                    request = parse_request(latest)
+                    if request is None or request["repo"] != github.repo:
+                        continue
+                    result = github.check(request["pr"], head=request["head"], issue=entry["number"])
                 entry["needsYouDone"] = result["approved"]
                 entry["approvalRefresh"] = result.get("headChanged", False)
                 entry["approvalWhy"] = result["why"]
-            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
                 entry["approvalWhy"] = "approval evidence could not be verified"
         print(json.dumps(graph))
         return
@@ -297,10 +343,10 @@ def main():
     try:
         plan = json.loads(args.plan)
         if args.gitlab_config:
-            result = gitlab_approval(args.gitlab_config, args.pr, args.head, plan)
+            result = GitLabApproval(args.gitlab_config).check(args.pr, args.head, plan)
         else:
             result = GitHub(args.repo).check(args.pr, args.head, scope_for(plan))
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
         result = {"approved": False, "why": "approval evidence could not be verified"}
     print(json.dumps(result))
 

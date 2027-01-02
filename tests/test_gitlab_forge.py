@@ -44,8 +44,12 @@ def fake_glab():
         response = issue
     elif resource == "issues":
         assert "scope=all" in query
-        response = [issue]
+        response = [issue, *state.get("extra_issues", [])]
+        if "state=opened" in query:
+            response = [row for row in response if row["state"] == "opened"]
     elif resource == "issues/42/notes":
+        response = state.get("issue_notes", [])
+    elif resource == "issues/43/notes":
         response = []
     elif resource == "issues/42":
         if method == "PUT":
@@ -67,17 +71,29 @@ def fake_glab():
         response = mr if method == "POST" else ([mr] if mr else [])
     elif resource == "merge_requests/7":
         if method == "PUT":
-            mr.update(title=data["title"], draft=False)
+            mr.update(title=data["title"], draft=state.get("keep_draft", False))
+        elif state.get("merge_statuses"):
+            mr["detailed_merge_status"] = state["merge_statuses"].pop(0)
         response = mr
     elif resource == "merge_requests/7/notes":
         response = state.get("notes", [])
     elif resource == "merge_requests/7/diffs":
         response = [{"old_path": "feature.txt", "new_path": "feature.txt", "diff": "@@ -0,0 +1 @@\n+feature\n"}]
     elif resource.startswith("members/all/"):
+        if resource not in state["permissions"]:
+            print("HTTP/2 404 Not Found\n\n{}")
+            print("glab: 404 Not Found (HTTP 404)", file=sys.stderr)
+            sys.exit(1)
         response = state["permissions"][resource]
+        if isinstance(response, int):
+            print(f"HTTP/2 {response} Fixture Error\n\n{{}}")
+            print(f"glab: lookup failed (HTTP {response})", file=sys.stderr)
+            sys.exit(1)
     else:
         raise AssertionError((method, resource))
     fixture.write_text(json.dumps(state))
+    if "--include" in args:
+        print("HTTP/2 200 OK\nContent-Type: application/json\n")
     print(json.dumps(response))
     if resource == "issues" and method == "GET":
         print("[]")
@@ -149,8 +165,8 @@ class GitLabForge(unittest.TestCase):
         self.assertEqual(result.returncode, code, f"{cmd}\n{result.stdout}\n{result.stderr}")
         return result.stdout + result.stderr
 
-    def adapter(self, *cmd):
-        return self.run_command(sys.executable, str(SCRIPTS / "super-board-gitlab.py"), "--config", CONFIG, *cmd)
+    def adapter(self, *cmd, code=0):
+        return self.run_command(sys.executable, str(SCRIPTS / "super-board-gitlab.py"), "--config", CONFIG, *cmd, code=code)
 
     def card(self, *cmd):
         return self.run_command("bash", str(SCRIPTS / "super-board-card.sh"), "--config", CONFIG, *cmd)
@@ -253,6 +269,114 @@ class GitLabForge(unittest.TestCase):
         self.write_fixture(state)
         self.assertIn("dry run: would squash-merge MR !7", self.gate())
         print("fixture human policy: missing or edited approval exit 7; trusted current-head approval exit 0")
+
+
+    def blocked_approval(self):
+        self.open_mr()
+        self.ready_mr()
+        self.config["merge_policy"] = {"default": "human"}
+        self.save_config()
+        request = next(line for line in self.gate(7).splitlines() if line.startswith("approval-request:"))
+        state = self.read_fixture()
+        state["issue"]["labels"] = ["feature", "needs-you", "sb::Blocked"]
+        state["users"] = {f"users/{i}": {"id": i, "bot": i == 1} for i in range(1, 4)}
+        state["permissions"] = {f"members/all/{i}": {"access_level": 30} for i in (1, 2)}
+        state["issue_notes"] = [self.note(4, f"Reason tag: 🙋 needs-you\nblocked-by: -\n{request}", 1, 0)]
+        state["notes"] = [self.note(1, request, 1, 0), self.note(2, "done", 2, 1)]
+        self.write_fixture(state)
+        return state
+
+    @staticmethod
+    def note(id_, body, user, minute):
+        created = f"2026-01-01T00:{minute:02}:00Z"
+        return {"id": id_, "body": body, "system": False, "author": {"id": user},
+                "created_at": created, "updated_at": created}
+
+    def plan(self):
+        return json.loads(self.run_command("bash", str(SCRIPTS / "super-board-wave-plan.sh"), "--config", CONFIG))
+
+    def test_blocked_approval_resumes_via_wave_only_for_linked_current_scope(self):
+        state = self.blocked_approval()
+        self.assertEqual([card["number"] for card in self.plan()["resume"]], [42])
+        description = state["mr"]["description"]
+        state["mr"]["description"] = "Closes #43"
+        self.write_fixture(state)
+        self.assertEqual(self.plan()["resume"], [])
+        state["mr"]["description"] = description + "\nneeds-you: new manual step"
+        self.write_fixture(state)
+        self.assertEqual(self.plan()["resume"], [])
+        state["mr"]["description"] = description
+        state["mr"]["sha"] = "0" * 40
+        self.write_fixture(state)
+        plan = self.plan()
+        self.assertEqual(plan["resume"], [])
+        self.assertEqual([card["number"] for card in plan["refreshApproval"]], [42])
+
+    def test_nonmember_404_does_not_mask_approval_but_other_errors_hold(self):
+        state = self.blocked_approval()
+        state["notes"] = [self.note(3, "done", 3, 3), self.note(5, "approval-request: spam", 3, 2),
+                          *state["notes"]]
+        self.write_fixture(state)
+        self.assertIn("would squash-merge MR !7", self.gate())
+        self.assertEqual([card["number"] for card in self.plan()["resume"]], [42])
+        for error in (403, 429, 500):
+            with self.subTest(error=error):
+                state["permissions"]["members/all/3"] = error
+                self.write_fixture(state)
+                self.assertIn("waiting for a trusted human", self.gate(7, dry=False))
+                self.assertEqual(self.plan()["resume"], [])
+        del state["permissions"]["members/all/3"]
+        state["notes"].pop()
+        self.write_fixture(state)
+        self.assertIn("waiting for a trusted human", self.gate(7, dry=False))
+        self.assertEqual(self.plan()["resume"], [])
+        self.assertFalse(any(path.endswith("/merge") for _, path, _ in self.read_fixture()["writes"]))
+
+
+    def test_transient_mergeability_then_pending_timeout(self):
+        self.open_mr()
+        self.ready_mr()
+        state = self.read_fixture()
+        # head and merge-state reads run before the readiness probe.
+        state["merge_statuses"] = ["unchecked", "unchecked", "checking", "preparing", "mergeable"]
+        self.write_fixture(state)
+        self.assertIn("would squash-merge MR !7", self.gate())
+        state = self.read_fixture()
+        state["mr"]["detailed_merge_status"] = "checking"
+        self.write_fixture(state)
+        self.assertIn("mergeability is still pending", self.gate(7, dry=False))
+        self.assertFalse(any(path.endswith("/merge") for _, path, _ in self.read_fixture()["writes"]))
+
+    def test_draft_title_normalization_and_unconfirmed_ready(self):
+        self.card("move", "42", "Building")
+        (self.root / "mr.md").write_text("Evidence.\n")
+        result = self.adapter("pr-create", "42", "--source", "issue-42", "--title", "Draft: Issue 42",
+                              "--body-file", "mr.md")
+        self.assertEqual(json.loads(result)["title"], "Draft: Issue 42")
+        state = self.read_fixture()
+        state["mr"]["title"] = "Draft: WIP: Issue 42"
+        state["keep_draft"] = True
+        self.write_fixture(state)
+        self.assertIn("still reports a draft", self.adapter("pr-ready", "7", code=69))
+        state = self.read_fixture()
+        state["mr"]["title"] = "Draft: WIP: Issue 42"
+        state["keep_draft"] = False
+        self.write_fixture(state)
+        result = json.loads(self.adapter("pr-ready", "7"))
+        self.assertEqual(result["title"], "Issue 42")
+        self.assertFalse(result["draft"])
+
+    def test_done_releases_dependency_when_staging_merge_keeps_issue_open(self):
+        self.open_mr()
+        state = self.read_fixture()
+        state["mr"]["state"] = "merged"
+        state["extra_issues"] = [dict(state["issue"], iid=43, id=102,
+                                      labels=["feature", "sb::Ready"], description="## Blocked by\n- #42")]
+        self.write_fixture(state)
+        self.assertNotIn(43, [card["number"] for card in self.plan()["cards"]])
+        self.card("move", "42", "Done")
+        self.assertEqual(self.card("status", "42").strip(), "Done")
+        self.assertIn(43, [card["number"] for card in self.plan()["cards"]])
 
 
 if __name__ == "__main__":

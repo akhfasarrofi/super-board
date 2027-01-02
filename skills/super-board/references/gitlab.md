@@ -34,6 +34,10 @@ if they are unavailable.
 }
 ```
 
+The example uses a minimal config. Generic setup can fill shared defaults such
+as columns, timezone, migrations, and worker host. Use `verify-board` below
+to check GitLab connectivity and board lists.
+
 Use the project's HTTPS or SSH clone URL. `forge_host` defaults to the host in
 that URL. Git must also be able to fetch and push to `origin`. The board ID is
 in the GitLab board URL. Use the same checkout to run these commands.
@@ -66,9 +70,17 @@ The headless dispatcher and dynamic GitHub wave workflow require GitHub.
    Review the current MR head and record its full SHA. Mark the MR ready
    after a clean review. On failure, keep the draft or return the card to
    Building with actionable evidence.
-5. Follow the configured approval policy. Move to Done after GitLab confirms
-   the MR merged and closed the issue. For a manual stop, leave the card in its
-   current column and report the MR link and exact pending action.
+5. Follow the configured approval policy. For a merge-gate hold on human
+   steps, put the card in Blocked and add the `needs-you` label. Post an issue
+   note with `Reason tag: 🙋`, `blocked-by: -`, and the same exact
+   `approval-request:` line posted on the MR. The accepted reply goes on the
+   MR. Run the planner again. A card in `resume` goes to Review and the
+   Reviewer reruns the gate for the reviewed head. A card in
+   `refreshApproval` needs review of the new head and a fresh request.
+6. After confirming the linked MR merged into the configured base, move
+   the issue to Done with `super-board-card.sh move <iid> Done`. GitLab can
+   leave the issue open when the MR targets a non-default branch. The move
+   closes an open issue and lets the planner release dependent cards.
 
 ```sh
 # Example GitLab issue IID 42. Replace branch, title, body file, and MR IID.
@@ -97,7 +109,9 @@ policy-gated changes and human migration steps. Post the gate's exact
 Developer access or higher. A human with current Developer access or higher
 must post a fresh `done` reply as another MR note. Then rerun the gate. Edited
 requests and replies, bot replies, changed heads, and changed policy scope hold
-the gate. GitLab's own approval rules must also pass.
+the gate. Notes from non-members carry no authority. A lookup failure
+other than a confirmed membership 404 holds approval. GitLab's own
+approval rules must also pass.
 
 Use `status` for the board snapshot. Use `lint` to inspect flags in the wave
 plan and read the flagged issue. GitLab runs have no background worker to

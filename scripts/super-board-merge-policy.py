@@ -126,6 +126,11 @@ def main() -> int:
         return 2
     diff = open(a.diff, errors="replace").read()
 
+    print(json.dumps(classify(cfg, meta, diff)))
+    return 0
+
+
+def classify(cfg, meta, diff):
     labels = {(l.get("name") or "").lower() for l in meta.get("labels") or []}
     paths = [f.get("path") or "" for f in meta.get("files") or []]
     added = "\n".join(l[1:] for l in diff.splitlines()
@@ -200,9 +205,8 @@ def main() -> int:
         if m and m.group(1).lower() != "done":
             needs.append(m.group(1).strip("`"))
 
-    print(json.dumps({"human": human, "migrations": mig_files, "run": run,
-                      "needs_you": needs, "done": False}))
-    return 0
+    return {"human": human, "migrations": mig_files, "run": run,
+            "needs_you": needs, "done": False}
 
 
 if __name__ == "__main__":

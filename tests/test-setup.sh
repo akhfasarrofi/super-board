@@ -383,4 +383,23 @@ done
 N=$(find "$R/.claude/super-board/backup" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
 [ "$N" = 2 ] || fail "two fixes must keep two distinct backups, got $N"
 
-echo "PASS: test-setup.sh (15 scenarios)"
+# 15 — dependency check follows the configured forge. A mixed checkout needs both CLIs.
+printf '%s\n' '{"forge":"gitlab","verify_commands":["true"]}' > "$C/gitlab.json"
+rm "$C/b.json"
+check_forge_tools() {
+  python3 -c '
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("setup", sys.argv[1])
+setup = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(setup)
+setup.have = lambda command: command not in ("gh", "glab")
+print(json.dumps([item["name"] for item in setup.check(sys.argv[2], sys.argv[3])["needs"]]))
+' "$SETUP" "$R" "$PACK"
+}
+check_forge_tools | q 'index("glab") != null and index("gh") == null' \
+  || fail "GitLab-only config must require glab without gh"
+printf '%s\n' '{"verify_commands":["true"]}' > "$C/github.json"
+check_forge_tools | q 'index("glab") != null and index("gh") != null' \
+  || fail "mixed configs must require both forge CLIs"
+
+echo "PASS: test-setup.sh (16 scenarios)"

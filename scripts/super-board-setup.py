@@ -93,6 +93,8 @@ TOOLS = {
             "dnf": "sudo dnf install -y git", "win": "winget install --id Git.Git -e"}),
     "gh": ("reads and moves cards on GitHub", {"mac": "brew install gh", "apt": "sudo apt-get install -y gh",
            "dnf": "sudo dnf install -y gh", "win": "winget install --id GitHub.cli -e"}),
+    "glab": ("reads and moves cards on GitLab", {"mac": "brew install glab", "apt": "sudo apt-get install -y glab",
+             "dnf": "sudo dnf install -y glab", "win": "winget install --id GitLab.glab -e"}),
     "jq": ("the board scripts read JSON with it", {"mac": "brew install jq", "apt": "sudo apt-get install -y jq",
            "dnf": "sudo dnf install -y jq", "win": "winget install --id jqlang.jq -e"}),
     "node": ("the helper installer; actual skill files are checked separately",
@@ -333,6 +335,7 @@ def check(root, pack, host="claude", home=None, catalog=None):
     configs = {}
     verification = {}
     host_errors = {}
+    forges = set()
     for p in sorted(glob.glob(os.path.join(claude, "super-board", "configs", "*.json"))):
         cfg = load_json(p)
         ready = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__),
@@ -341,6 +344,7 @@ def check(root, pack, host="claude", home=None, catalog=None):
         if ready.returncode:
             verification[os.path.relpath(p, root)] = ready.stderr.strip()
         if isinstance(cfg, dict):
+            forges.add("gitlab" if cfg.get("forge") == "gitlab" else "github")
             if "host" in cfg and cfg["host"] not in HOSTS:
                 host_errors[os.path.relpath(p, root)] = (
                     f"host \"{cfg['host']}\" must be one of {', '.join(HOSTS)}")
@@ -355,7 +359,10 @@ def check(root, pack, host="claude", home=None, catalog=None):
     fam = os_family()
     readiness = helper_readiness(root, host, home, catalog)
     needs = []
-    for t in ("git", "gh", "jq", "node"):
+    forge_tools = ["gh"] if not forges or "github" in forges else []
+    if "gitlab" in forges:
+        forge_tools.append("glab")
+    for t in ("git", *forge_tools, "jq", "node"):
         if not have(t if t != "node" else "npx"):
             why, cmds = TOOLS[t]
             cmd = cmds[fam]
