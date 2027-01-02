@@ -640,7 +640,7 @@ detection (do NOT batch at end of iter):
 
    The script prints the new issue number on stdout and drops the issue card
    in the `Bug` column of the resolved **Super Ultimate QA** project (see
-   `../SKILL.md` → "Project resolution"). Capture `$ISSUE_N` and reference it
+   [Project resolution](../route-crawler.md#project-resolution)). Capture `$ISSUE_N` and reference it
    everywhere downstream:
    - In `queue.md` line: `[b] /foo → BUG-N.M → #${ISSUE_N} (iter:N)`
    - In `iteration-N.md` Section 3 YAML: `gh_issue: ${ISSUE_N}`

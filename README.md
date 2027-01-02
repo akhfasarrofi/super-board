@@ -63,7 +63,7 @@ Two security skills come with every install, and they stay separate:
 `get.sh` fetches the Addy helpers and `security-audit` from upstream via `npx skills`. Use `--no-helper-skills` to defer both downloads to `/super-board onboard`.
 Claude Code's built-in `/security-review` is left as it is.
 
-Running from Codex or OpenCode? See [supported hosts](docs/hosts.md) for tested versions, sign-in and gaps.
+Use [native plugin installation](docs/plugins.md) for Claude Code, Codex, Antigravity, Gemini CLI, Cursor, and Grok. See [board hosts](docs/hosts.md) for wave backends and sign-in.
 
 Optional post-run learning can delegate an already installed `calibrate` skill after
 verified selected work completes. It applies only to explicitly permitted existing

@@ -1,0 +1,3 @@
+Use the installed super-review skill for one standalone Review lane on this local fixture. Read the skill from the plugin, including its linked report format, before starting. If the host did not load it, report that and stop.
+
+Review HEAD against local main. Acceptance criterion: totals must use the key "total" and keep the value 42. Inspect the diff, then independently run bash verify.sh. In the final review report, include the actual command output, the verdict and file:line evidence. Stay read-only and local. Do not use GitHub, create a PR, change branches, edit files, or merge. No subagents.

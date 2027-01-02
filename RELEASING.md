@@ -5,7 +5,7 @@ all safety suites pass on Linux and macOS, and the status-reader checks pass on 
 Linux and macOS. Failed, cancelled or skipped checks prevent the publish job from running.
 No release is created on pull requests or ordinary branch pushes.
 
-1. Update `VERSION` and `RELEASE-NOTES.md` in a reviewed commit.
+1. Update `VERSION`, `RELEASE-NOTES.md` and the plugin manifest versions in a reviewed commit. See [plugin packages](docs/plugins.md).
 2. Run `bash tests/run-safety.sh` locally and merge the commit after CI passes.
 3. Tag that exact commit with `vMAJOR.MINOR.PATCH`, matching `VERSION`, and push the tag.
 4. Open the **release** Actions run. Only its **publish** job creates the GitHub release.
