@@ -2,12 +2,17 @@
 // JSON5-style `//` line comments to inline field notes from spec §4 alongside
 // the schema. Strip comments before validating an actual config file as JSON.
 //
-// One config per GitHub project this repo drives, written to
+// One config per board this repo drives, written to
 // `.claude/super-board/configs/<slug>.json` (committed). The active
 // pointer `.claude/super-board/active` is gitignored and per-machine.
 
 {
   "version": 1,
+
+  // Optional, defaults to "github". For GitLab see gitlab.md.
+  "forge": "github",
+  // GitLab host comes from repo.remote. If present, it must match that host.
+  // "forge_host": "gitlab.example.com",
 
   // Short scannable label shown when multiple configs are listed.
   // E.g. "staging QA" or "admin build pipeline".
@@ -16,7 +21,7 @@
   "project": {
     "owner": "<github-owner>",
     "title": "<project title on GitHub>",
-    // Required; `gh project` CLI takes number, not title (titles aren't unique).
+    // Required; GitHub project number or GitLab project issue board ID.
     "number": 0
   },
 

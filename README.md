@@ -29,11 +29,14 @@
 
 ## Install
 
-Before you start:
+Before you start on GitHub:
 
-- [ ] Claude Code, and `gh` with board access: `gh auth refresh -s project,read:project,repo`
+- [ ] Claude Code, and `gh` with GitHub board access: `gh auth refresh -s project,read:project,repo`
 - [ ] Dynamic workflows on in `/config` ([backends](docs/super-board/README.md#backends))
 - [ ] `verify_commands` set in your config, so the merge gate can prove the build ([setup notes](docs/super-board/README.md#setup-notes))
+
+For GitLab, use a project issue board and `glab`. See the
+[GitLab setup and run guide](skills/super-board/references/gitlab.md).
 
 In your project folder:
 

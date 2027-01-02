@@ -64,6 +64,12 @@ if [ ! -f "$CONFIG_PATH" ]; then
   exit 66
 fi
 
+case $(jq -r '.forge // "github"' "$CONFIG_PATH") in
+  github) ;;
+  gitlab) echo "Use the GitLab run instructions in the super-board skill." >&2; exit 78 ;;
+  *) echo "invalid forge in $CONFIG_PATH" >&2; exit 65 ;;
+esac
+
 # ───────────────────────────── config read ─────────────────────────────
 # `variant` was removed in v3.0.0: one board shape, labels route cards (a Ready card
 # labelled `qa` goes to the Tester, everything else to the Builder). A config still

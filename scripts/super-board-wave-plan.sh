@@ -91,7 +91,15 @@ CONFIG_JSON=$(cat "$CONFIG")
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 printf '%s\n' "$CONFIG_JSON" | python3 "$HERE/super-board-verification-ready.py" --config -
 export SB_REPO_PATH=$(echo "$CONFIG_JSON" | jq -r '.repo.path // "."')
-python3 "$HERE/super-board-github-read.py" --check
+FORGE=$(jq -r '.forge // "github"' <<<"$CONFIG_JSON")
+case "$FORGE" in
+  github) python3 "$HERE/super-board-github-read.py" --check ;;
+  gitlab) ;;
+  *) echo "invalid forge: $FORGE" >&2; exit 65 ;;
+esac
+gitlab() {
+  python3 "$HERE/super-board-gitlab.py" --config - "$@" <<<"$CONFIG_JSON"
+}
 VARIANT=$(echo "$CONFIG_JSON" | jq -r '.variant // ""')
 # 0 or absent = unlimited. A wave is sized by the dependency graph, not a knob.
 MAX_WORKERS=$(echo "$CONFIG_JSON" | jq -r '.max_workers // 0')
@@ -100,6 +108,8 @@ NUMBER=$(echo "$CONFIG_JSON" | jq -r '.project.number')
 
 if [ -n "$ITEMS_FILE" ]; then
   ITEMS=$(cat "$ITEMS_FILE")
+elif [ "$FORGE" = gitlab ]; then
+  ITEMS=$(gitlab items)
 else
   ITEMS=$("$HERE/super-board-card.sh" --owner "$OWNER" --number "$NUMBER" items)
 fi
@@ -117,6 +127,9 @@ esac
 # QA or Review already passed its own preflight and is mid-flight.
 if [ -n "$DEPS_FILE" ]; then
   DEPS=$(cat "$DEPS_FILE")
+elif [ "$FORGE" = gitlab ]; then
+  ISSUES=$(gitlab issue-dependencies)
+  DEPS=$("$HERE/super-board-deps.sh" --from /dev/stdin <<<"$ISSUES")
 else
   REPO=$(echo "$CONFIG_JSON" | jq -r '.repo.remote // ""' \
            | sed -E 's#^https?://github\.com/##; s#\.git$##')

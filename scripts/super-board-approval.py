@@ -48,14 +48,15 @@ def marker(request):
     return PREFIX + json.dumps(request, sort_keys=True, separators=(",", ":"))
 
 
-def parse_request(comment):
+def parse_request(comment, *, nested_repo=False):
     lines = [line for line in (comment.get("body") or "").splitlines() if line.startswith(PREFIX)]
     if len(lines) != 1:
         return None
+    repo_pattern = r"[^/\s]+(?:/[^/\s]+)+" if nested_repo else r"[^/\s]+/[^/\s]+"
     try:
         value = json.loads(lines[0][len(PREFIX):])
         if (not isinstance(value, dict) or not isinstance(value.get("repo"), str)
-                or not re.fullmatch(r"[^/\s]+/[^/\s]+", value["repo"])
+                or not re.fullmatch(repo_pattern, value["repo"])
                 or type(value.get("pr")) is not int or value["pr"] < 1
                 or not SHA.fullmatch(value.get("head", ""))
                 or not SCOPE.fullmatch(value.get("scope", ""))):
@@ -87,7 +88,7 @@ def trusted_blocks(comments, permission):
     return result
 
 
-def validate(comments, expected, permission):
+def validate(comments, expected, permission, *, nested_repo=False):
     """Pure verdict; permission(login) is a current repository permission lookup."""
     def hold(why):
         return {"approved": False, "why": why}
@@ -105,7 +106,7 @@ def validate(comments, expected, permission):
         if len(latest) != 1:
             return hold("ambiguous newest human request")
         request_comment = latest[0]
-        request = parse_request(request_comment)
+        request = parse_request(request_comment, nested_repo=nested_repo)
         if request is None or any(request.get(k) != v for k, v in expected.items()):
             return hold("the latest request does not cover the current code and human steps")
         if timestamp(request_comment.get("updated_at")) != latest_time:
@@ -218,9 +219,45 @@ class GitHub:
         return validate(comments, expected, self.permission)
 
 
+def gitlab_approval(config, number, head, plan):
+    spec = importlib.util.spec_from_file_location("gitlab", Path(__file__).with_name("super-board-gitlab.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    lab = module.GitLab(json.loads(Path(config).read_text(encoding="utf-8")))
+    if lab.state(number)["sha"] != head:
+        return {"approved": False, "headChanged": True, "why": "MR head changed after review"}
+
+    permissions = {}
+
+    def permission(user_id):
+        if user_id not in permissions:
+            member = lab.read(f"members/all/{user_id}")
+            permissions[user_id] = "write" if member["access_level"] >= 30 else None
+        return permissions[user_id]
+
+    # The GitLab Notes API does not identify project bots reliably. Check each
+    # relevant author through the Users API and only accept an explicit human.
+    comments = []
+    for note in lab.read(f"merge_requests/{number}/notes", pages=True):
+        if note["system"] or not (BLOCK.search(note["body"]) or DONE.fullmatch(note["body"])):
+            continue
+        user_id = note["author"]["id"]
+        if type(user_id) is not int or user_id < 1:
+            raise ValueError("invalid note author ID")
+        author = lab.api(f"users/{user_id}")
+        if author["id"] != user_id or type(author["bot"]) is not bool:
+            raise ValueError("unverified note author")
+        comments.append(dict(note, source=number, user={
+            "login": user_id, "type": "Bot" if author["bot"] else "User",
+        }))
+    expected = request_for(f"{lab.host}/{lab.path}", number, head, scope_for(plan))
+    return validate(comments, expected, permission, nested_repo=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", required=True)
+    ap.add_argument("--gitlab-config")
     ap.add_argument("--pr", type=int)
     ap.add_argument("--head")
     ap.add_argument("--plan", help="JSON plan from merge-policy")
@@ -258,7 +295,11 @@ def main():
     if not args.pr or not args.head or not args.plan:
         ap.error("check requires --pr, --head and --plan")
     try:
-        result = GitHub(args.repo).check(args.pr, args.head, scope_for(json.loads(args.plan)))
+        plan = json.loads(args.plan)
+        if args.gitlab_config:
+            result = gitlab_approval(args.gitlab_config, args.pr, args.head, plan)
+        else:
+            result = GitHub(args.repo).check(args.pr, args.head, scope_for(plan))
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         result = {"approved": False, "why": "approval evidence could not be verified"}
     print(json.dumps(result))

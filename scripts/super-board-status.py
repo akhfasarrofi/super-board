@@ -515,49 +515,71 @@ def main() -> int:
     run_date = datetime.date.today().isoformat()
     manifest_path = Path(runs_dir) / f"{run_date}-{config_slug}.md"
 
-    # ── fetch project items (paginated) ──
-    def fetch_page(after: str | None) -> dict[str, Any]:
-        args = [
-            "api", "graphql",
-            "-f", f"query={ITEMS_QUERY}",
-            "-F", f"owner={project_owner}",
-            "-F", f"number={project_number}",
-        ]
-        if after:
-            # First page leaves `$after` unset → GraphQL defaults to null.
-            args += ["-F", f"after={after}"]
-        out = gh(*args)
-        payload: dict[str, Any] = json.loads(out)
-        if payload.get("errors"):
-            print("graphql returned errors:", file=sys.stderr)
-            for err in payload["errors"]:
-                print(f"  - {err.get('message')}", file=sys.stderr)
-            sys.exit(67)
-        return payload
+    forge = cfg.get("forge", "github")
+    if forge not in ("github", "gitlab"):
+        print(f"invalid forge: {forge}", file=sys.stderr)
+        return 65
 
-    items_raw, hit_cap = paginate_items(fetch_page)
-    if hit_cap:
-        print(
-            f"warning: stopped after {MAX_ITEM_PAGES * 100} items — "
-            f"kanban may not show every card",
-            file=sys.stderr,
+    def gitlab(*args):
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("super-board-gitlab.py")),
+             "--config", str(config_path), *args], capture_output=True, text=True,
+            encoding="utf-8",
         )
 
-    items: list[dict[str, Any]] = []
-    for n in items_raw:
-        c = n.get("content") or {}
-        if not c.get("number"):
-            continue
-        items.append({
-            "number": c["number"],
-            "title": sanitize_title(c.get("title") or ""),
-            "labels": [
-                l["name"]
-                for l in (c.get("labels", {}).get("nodes") or [])
-                if l.get("name")
-            ],
-            "status": field_status(n),
-        })
+    if forge == "gitlab":
+        result = gitlab("items")
+        if result.returncode:
+            print(result.stderr.strip(), file=sys.stderr)
+            return result.returncode
+        cards = json.loads(result.stdout)
+        items = [{"number": card["content"]["number"], "title": sanitize_title(card["title"]),
+                  "labels": card["labels"], "status": card["status"]} for card in cards["items"]]
+        cfg["project"]["title"] = cards["title"]
+    else:
+        # ── fetch project items (paginated) ──
+        def fetch_page(after: str | None) -> dict[str, Any]:
+            args = [
+                "api", "graphql",
+                "-f", f"query={ITEMS_QUERY}",
+                "-F", f"owner={project_owner}",
+                "-F", f"number={project_number}",
+            ]
+            if after:
+                # First page leaves `$after` unset → GraphQL defaults to null.
+                args += ["-F", f"after={after}"]
+            out = gh(*args)
+            payload: dict[str, Any] = json.loads(out)
+            if payload.get("errors"):
+                print("graphql returned errors:", file=sys.stderr)
+                for err in payload["errors"]:
+                    print(f"  - {err.get('message')}", file=sys.stderr)
+                sys.exit(67)
+            return payload
+
+        items_raw, hit_cap = paginate_items(fetch_page)
+        if hit_cap:
+            print(
+                f"warning: stopped after {MAX_ITEM_PAGES * 100} items — "
+                f"kanban may not show every card",
+                file=sys.stderr,
+            )
+
+        items: list[dict[str, Any]] = []
+        for n in items_raw:
+            c = n.get("content") or {}
+            if not c.get("number"):
+                continue
+            items.append({
+                "number": c["number"],
+                "title": sanitize_title(c.get("title") or ""),
+                "labels": [
+                    l["name"]
+                    for l in (c.get("labels", {}).get("nodes") or [])
+                    if l.get("name")
+                ],
+                "status": field_status(n),
+            })
 
     by_status: dict[str, list[dict[str, Any]]] = {
         s: sorted([i for i in items if i["status"] == s], key=lambda x: -x["number"])
@@ -571,7 +593,10 @@ def main() -> int:
     reasons: dict[int, str] = {}
     for it in by_status["Blocked"]:
         n = it["number"]
-        out = gh("issue", "view", str(n), "--json", "comments", check=False)
+        if forge == "gitlab":
+            out = gitlab("notes", str(n)).stdout
+        else:
+            out = gh("issue", "view", str(n), "--json", "comments", check=False)
         if not out:
             continue
         try:
