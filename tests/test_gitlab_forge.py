@@ -333,6 +333,26 @@ class GitLabForge(unittest.TestCase):
         self.assertFalse(any(path.endswith("/merge") for _, path, _ in self.read_fixture()["writes"]))
 
 
+    def test_confirmed_gitlab_conflict_routes_to_builder(self):
+        self.open_mr()
+        self.ready_mr()
+        state = self.read_fixture()
+        state["mr"]["detailed_merge_status"] = "conflict"
+        state["mr"]["has_conflicts"] = True
+        self.write_fixture(state)
+        self.assertIn("rebase pass for the Builder lane", self.gate(5, dry=False))
+
+        state["mr"]["head_pipeline"]["status"] = "failed"
+        self.write_fixture(state)
+        self.assertIn("successful pipeline", self.gate(7, dry=False))
+
+        state["mr"]["head_pipeline"]["status"] = "success"
+        state["mr"]["has_conflicts"] = False
+        state["mr"]["detailed_merge_status"] = "not_approved"
+        self.write_fixture(state)
+        self.assertIn("not mergeable (not_approved)", self.gate(7, dry=False))
+        self.assertFalse(any(path.endswith("/merge") for _, path, _ in self.read_fixture()["writes"]))
+
     def test_transient_mergeability_then_pending_timeout(self):
         self.open_mr()
         self.ready_mr()

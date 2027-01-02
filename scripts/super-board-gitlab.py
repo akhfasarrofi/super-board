@@ -236,6 +236,8 @@ class GitLab:
             return 7, "MR needs a successful pipeline for the current head"
         if mr["detailed_merge_status"] in PENDING_MERGE_STATUS:
             return None
+        if mr["detailed_merge_status"] == "conflict":
+            return 5, "MR conflicts with the base branch; this is a rebase pass for the Builder lane"
         if mr["detailed_merge_status"] != "mergeable":
             return 7, f"MR is not mergeable ({mr['detailed_merge_status']})"
         return 0, ""
