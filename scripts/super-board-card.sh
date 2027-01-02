@@ -60,6 +60,11 @@ shift
 if [ -n "$CONFIG" ]; then
   [ -r "$CONFIG" ] || { echo "config not found: $CONFIG" >&2; exit 66; }
   CJ=$(cat "$CONFIG")
+  case $(jq -r '.forge // "github"' <<<"$CJ") in
+    gitlab) exec python3 "$HERE/super-board-gitlab.py" --config "$CONFIG" "$VERB" "$@" ;;
+    github) ;;
+    *) echo "invalid forge in $CONFIG" >&2; exit 65 ;;
+  esac
   [ -n "$OWNER" ]  || OWNER=$(echo "$CJ" | jq -r '.project.owner // ""')
   [ -n "$NUMBER" ] || NUMBER=$(echo "$CJ" | jq -r '.project.number // ""')
   [ -n "$REPO" ]   || REPO=$(echo "$CJ" | jq -r '.repo.remote // ""')

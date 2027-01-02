@@ -1,9 +1,9 @@
 ---
 name: super-board
-description: GitHub-Project-driven autonomous pipeline. Verbs — onboard, lint, status, run, stop, retro — that take a Project board from empty to drained across Build → QA → Review → Done lanes (labels qa · bug · feature route each card), with graceful shutdown / resume. Use when the user says "super-board", "/super-board", "drain my GitHub project", "set up the autonomous loop", "kick off the headless build/QA pipeline", or "stop super-board".
+description: Board pipeline for GitHub Projects and GitLab project issue boards. Verbs — onboard, lint, status, run, stop, retro — that take a Project board from empty to drained across Build → QA → Review → Done lanes (labels qa · bug · feature route each card), with graceful shutdown / resume. Use when the user says "super-board", "/super-board", "drain my GitHub project", "set up the autonomous loop", "kick off the headless build/QA pipeline", or "stop super-board".
 ---
 
-# super-board — autonomous GitHub Project pipeline
+# super-board — issue board pipeline
 
 ## Verbs
 
@@ -25,6 +25,10 @@ super-board.
 In Codex the skill is not a slash command: it is `$super-board <verb>`, found in `.agents/skills/`.
 
 ## Routing
+
+Resolve the named config, then the active or sole config when no name was given.
+Use `references/gitlab.md` for `forge: "gitlab"`, including onboarding when the
+user selects GitLab before a config exists. Missing `forge` selects GitHub.
 
 | If user says | Load |
 |---|---|

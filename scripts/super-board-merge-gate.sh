@@ -144,6 +144,15 @@ fi
 
 CONFIG_JSON=$(cat "$CONFIG")
 printf '%s\n' "$CONFIG_JSON" | python3 "$HERE/super-board-verification-ready.py" --config -
+FORGE=$(jq -r '.forge // "github"' <<<"$CONFIG_JSON")
+case "$FORGE" in
+  github|gitlab) ;;
+  *) echo "invalid forge: $FORGE" >&2; exit 65 ;;
+esac
+gitlab() { python3 "$HERE/super-board-gitlab.py" --config "$CONFIG" "$@"; }
+read_checkpoint() {
+  if [ "$FORGE" = github ]; then python3 "$GITHUB_READ" --check; fi
+}
 BASE=$(echo "$CONFIG_JSON" | jq -r '.base_branch // "main"')
 REPO=$(echo "$CONFIG_JSON" | jq -r '.repo.remote // ""' | sed -E 's#^https?://github\.com/##; s#\.git$##')
 REPO_PATH=$(echo "$CONFIG_JSON" | jq -r '.repo.path // "."')
@@ -160,7 +169,7 @@ if [ "${#VERIFY[@]}" -eq 0 ]; then
   echo "verification-readiness: verify_commands yielded no usable shell commands; repair the project config and restart the board." >&2
   exit 9
 fi
-python3 "$GITHUB_READ" --check
+read_checkpoint
 
 LOCK_DIR="${REPO_PATH}/.claude/super-board/inflight/merge.lock"
 mkdir -p "$(dirname "$LOCK_DIR")"
@@ -206,12 +215,16 @@ trap cleanup EXIT
 # ---- the head guard --------------------------------------------------------
 # Review evidence belongs to one commit. If the branch moved after the Reviewer
 # passed it, the tests it reran and the diff it read describe something else.
-pr_head() { python3 "$GITHUB_READ" --kind head -- pr view "$PR" ${REPO:+--repo "$REPO"} --json headRefName,headRefOid \
+pr_head() {
+  if [ "$FORGE" = gitlab ]; then gitlab head "$PR"; return; fi
+  python3 "$GITHUB_READ" --kind head -- pr view "$PR" ${REPO:+--repo "$REPO"} --json headRefName,headRefOid \
               -q '.headRefName + " " + .headRefOid'; }
 HEAD=$(pr_head) || exit $?
 read -r HEAD_REF HEAD_SHA <<<"$HEAD"
-[ -n "${HEAD_SHA:-}" ] || { say "could not read the PR head from GitHub"; exit 1; }
-pr_state() { python3 "$GITHUB_READ" --kind merge-state -- pr view "$PR" ${REPO:+--repo "$REPO"} --json state,mergeCommit,headRefOid; }
+[ -n "${HEAD_SHA:-}" ] || { say "could not read the PR head"; exit 1; }
+pr_state() {
+  if [ "$FORGE" = gitlab ]; then gitlab merge-state "$PR"; return; fi
+  python3 "$GITHUB_READ" --kind merge-state -- pr view "$PR" ${REPO:+--repo "$REPO"} --json state,mergeCommit,headRefOid; }
 STATE=$(pr_state) || exit $?
 if [ "$(echo "$STATE" | jq -r .state)" = MERGED ]; then
   say "already merged; no verification, migration, or merge is repeated"
@@ -235,6 +248,12 @@ else
   say "WARNING: no --expect-head; pinning the head read now (${HEAD_SHA}), not the reviewed one"
 fi
 
+if [ "$FORGE" = gitlab ]; then
+  gitlab readiness "$PR" --head "$HEAD_SHA"
+  gitlab check-origin
+  REPO=$(gitlab repo-key)
+fi
+
 # ---- merge policy + migration plan ----------------------------------------
 # One read of the PR's labels, paths, size and body plus its diff, classified by
 # super-board-merge-policy.py (beside this script). Unreadable → human: a policy
@@ -242,8 +261,15 @@ fi
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Outside $SCRATCH: `git worktree add` below needs that directory empty.
 META=$(mktemp); DIFF=$(mktemp)
-python3 "$GITHUB_READ" --kind metadata -- pr view "$PR" ${REPO:+--repo "$REPO"} --json labels,files,additions,deletions,changedFiles,body > "$META"
-python3 "$GITHUB_READ" --kind diff --meta "$META" -- pr diff "$PR" ${REPO:+--repo "$REPO"} > "$DIFF"
+read_policy_inputs() {
+  if [ "$FORGE" = gitlab ]; then
+    gitlab metadata "$PR" --head "$HEAD_SHA" --meta-file "$META" > "$DIFF"
+  else
+    python3 "$GITHUB_READ" --kind metadata -- pr view "$PR" ${REPO:+--repo "$REPO"} --json labels,files,additions,deletions,changedFiles,body > "$META"
+    python3 "$GITHUB_READ" --kind diff --meta "$META" -- pr diff "$PR" ${REPO:+--repo "$REPO"} > "$DIFF"
+  fi
+}
+read_policy_inputs
 PLAN=$(python3 "$HERE/super-board-merge-policy.py" --config "$CONFIG" --meta "$META" --diff "$DIFF") || {
   echo "human-gate: policy — could not classify the PR (unreadable metadata)"
   say "merge policy could not be evaluated — a human merges this one"; exit 7; }
@@ -251,10 +277,12 @@ PLAN=$(python3 "$HERE/super-board-merge-policy.py" --config "$CONFIG" --meta "$M
 # The label is display-only. A request posted before `done` pins the exact head
 # and policy/commands. Re-read trusted approval evidence; never mint it here.
 APPROVED=false
+APPROVAL_CONFIG=()
+if [ "$FORGE" = gitlab ]; then APPROVAL_CONFIG=(--gitlab-config "$CONFIG"); fi
 approval_check() {
   APPROVAL=$(python3 "$HERE/super-board-approval.py" --repo "$REPO" --pr "$PR" \
-    --head "$HEAD_SHA" --plan "$PLAN") || APPROVAL='{"approved":false}'
-  python3 "$GITHUB_READ" --check || exit $?
+    --head "$HEAD_SHA" --plan "$PLAN" ${APPROVAL_CONFIG[@]+"${APPROVAL_CONFIG[@]}"}) || APPROVAL='{"approved":false}'
+  read_checkpoint || exit $?
   APPROVED=$(echo "$APPROVAL" | jq -r '.approved // false')
 }
 approval_request() {
@@ -272,7 +300,11 @@ if [ -n "$HUMAN" ] && [ "$APPROVED" != true ]; then
   say "merge policy: waiting for a trusted human to approve this exact head"; exit 7
 fi
 
-git -C "$REPO_PATH" fetch origin "$HEAD_REF" "$BASE" --quiet
+if [ "$FORGE" = gitlab ]; then
+  git -C "$REPO_PATH" fetch --quiet origin "refs/merge-requests/$PR/head" "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+else
+  git -C "$REPO_PATH" fetch origin "$HEAD_REF" "$BASE" --quiet
+fi
 
 git -C "$REPO_PATH" worktree add --detach "$SCRATCH" "$HEAD_SHA" --quiet 2>/dev/null || {
   say "could not create a scratch worktree for ${HEAD_REF}@${HEAD_SHA}"; exit 5; }
@@ -295,7 +327,18 @@ for cmd in "${VERIFY[@]}"; do
 done
 say "verified green against ${BASE} (${#VERIFY[@]} command(s))"
 
-python3 "$GITHUB_READ" --check
+read_checkpoint
+refresh_gitlab_plan() {
+  local refreshed
+  gitlab readiness "$PR" --head "$HEAD_SHA"
+  read_policy_inputs
+  refreshed=$(python3 "$HERE/super-board-merge-policy.py" --config "$CONFIG" --meta "$META" --diff "$DIFF")
+  if [ "$refreshed" != "$PLAN" ]; then
+    say "MR policy or human steps changed during verification; rerun review"
+    exit 7
+  fi
+}
+if [ "$FORGE" = gitlab ]; then refresh_gitlab_plan; fi
 
 # ---- migrations (inside the lock, after the build proof) -------------------
 # Run the configured migrate command for every allowed env, from the verified
@@ -309,7 +352,7 @@ if [ "$(echo "$PLAN" | jq '.migrations | length')" -gt 0 ]; then
     [ -n "$env" ] || continue
     if [ "$DRY" -eq 1 ]; then say "dry run: would migrate ${env}: ${cmd}"; continue; fi
     say "migrate ${env}: ${cmd}"
-    python3 "$GITHUB_READ" --check
+    read_checkpoint
     if ! ( cd "$SCRATCH" && eval "$cmd" ) >"$SCRATCH/.migrate.log" 2>&1; then
       say "FAILED: migrate ${env}"; tail -20 "$SCRATCH/.migrate.log" >&2
       NEEDS+=("${cmd}   # ${env}: failed in the merge gate — fix, run it, then mark done")
@@ -332,7 +375,11 @@ fi
 if [ "$APPROVED" = true ]; then
   # Code remains pinned; body-declared human steps and config can change without
   # a commit. Reclassify them too instead of reusing the old approval scope.
-  python3 "$GITHUB_READ" --kind metadata -- pr view "$PR" ${REPO:+--repo "$REPO"} --json labels,files,additions,deletions,changedFiles,body > "$META"
+  if [ "$FORGE" = gitlab ]; then
+    read_policy_inputs
+  else
+    python3 "$GITHUB_READ" --kind metadata -- pr view "$PR" ${REPO:+--repo "$REPO"} --json labels,files,additions,deletions,changedFiles,body > "$META"
+  fi
   PLAN=$(python3 "$HERE/super-board-merge-policy.py" --config "$CONFIG" --meta "$META" --diff "$DIFF") || {
     say "human approval scope could not be refreshed"; exit 7; }
   approval_check
@@ -344,6 +391,31 @@ if [ "$APPROVED" = true ]; then
 fi
 
 # ---- the merge -------------------------------------------------------------
+if [ "$FORGE" = gitlab ]; then
+  refresh_gitlab_plan
+  if [ "$DRY" -eq 1 ]; then
+    say "dry run: would squash-merge MR !${PR}"
+    exit 0
+  fi
+  RC=0
+  gitlab merge "$PR" --head "$HEAD_SHA" ${SUBJECT:+--subject "$SUBJECT"} ${MSG_FILE:+--body-file "$MSG_FILE"} || RC=$?
+  if [ "$RC" -eq 69 ]; then
+    STATE=$(pr_state) || exit $?
+    if [ "$(echo "$STATE" | jq -r .state)" = MERGED ]; then
+      say "GitLab confirms the merge"
+      exit 0
+    fi
+    if [ "$(echo "$STATE" | jq -r .headRefOid)" != "$HEAD_SHA" ]; then
+      say "MR head moved during the gate; review the current head"
+      exit 6
+    fi
+    say "GitLab has not confirmed a merge; reconcile MR !${PR} before retrying"
+  elif [ "$RC" -eq 0 ]; then
+    say "merged ${HEAD_SHA}"
+  fi
+  exit "$RC"
+fi
+
 if [ "$DRY" -eq 1 ]; then
   say "dry run: would squash-merge PR #${PR}"
   exit 0
@@ -351,7 +423,7 @@ fi
 
 # --match-head-commit makes GitHub refuse if anything was pushed after HEAD_SHA,
 # including during the verification run above.
-python3 "$GITHUB_READ" --check
+read_checkpoint
 if gh pr merge "$PR" ${REPO:+--repo "$REPO"} --squash --delete-branch \
      ${SUBJECT:+--subject "$SUBJECT"} ${MSG_FILE:+--body-file "$MSG_FILE"} \
      --match-head-commit "$HEAD_SHA" 2>&1 | tail -3 >&2; then
